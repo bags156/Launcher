@@ -100,7 +100,9 @@ demo --es screen settings
 shoot 13-settings 4
 demo --es screen onboarding
 shoot 14-onboarding 4
-for i in 1 2 3; do tap_text "Continue"; sleep 1; done
+tap_text "Get started"; sleep 1
+tap_text "Continue"; sleep 1
+tap_text "Continue"; sleep 1
 shoot 14b-onboarding-photo 3
 adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK
 
@@ -111,8 +113,21 @@ demo --es screen home
 sleep 3
 adb shell input keyevent KEYCODE_HOME; sleep 2
 # Swipe up from the empty middle: the drawer should open, without the keyboard.
-adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 30 / 100)) 250
+adb logcat -c || true
+X=$((W / 2)); Y=$((H * 75 / 100))
+adb shell input motionevent DOWN $X $Y
+for step in 1 2 3 4 5 6; do adb shell input motionevent MOVE $X $((Y - step * 60)); done
+shoot 15a-swipe-midway 0
+for step in 7 8 9 10 11 12 13 14 15 16 17 18; do adb shell input motionevent MOVE $X $((Y - step * 60)); done
+adb shell input motionevent UP $X $((Y - 18 * 60))
 shoot 15-swipe-up-drawer 3
+adb logcat -d -s LauncherGestures > "$OUT/gestures-slow.txt" || true
+adb shell input keyevent KEYCODE_HOME; sleep 2
+# The same, fast.
+adb logcat -c || true
+adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 30 / 100)) 250
+shoot 15b-fast-swipe-drawer 3
+adb logcat -d -s LauncherGestures > "$OUT/gestures-fast.txt" || true
 # Pull down at the top of the list: it should close.
 adb shell input swipe $((W / 2)) $((H * 25 / 100)) $((W / 2)) $((H * 85 / 100)) 300
 shoot 16-pulled-closed 3

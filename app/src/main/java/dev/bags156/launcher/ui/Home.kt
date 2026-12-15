@@ -305,6 +305,7 @@ private fun HomeScreen(
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (editing || source != NestedScrollSource.UserInput || available.y == 0f) return Offset.Zero
                 val opening = (upOpens && available.y < 0) || (downOpens && available.y > 0)
+                debugLog { "home post-scroll y=${available.y} opening=$opening p=${drawer.value}" }
                 if (opening) {
                     drawer.dragBy(abs(available.y) / distance)
                     return Offset(0f, available.y)
@@ -323,6 +324,7 @@ private fun HomeScreen(
                 pull = 0f
                 fired = false
                 val p = drawer.value
+                debugLog { "home fling vy=${available.y} p=$p" }
                 if (p > 0f && p < 1f) {
                     val towardOpen = if (upOpens) -available.y else available.y
                     val open = if (abs(available.y) > 900f) towardOpen > 0 else p > 0.3f
@@ -347,19 +349,36 @@ private fun HomeScreen(
     var lastSwap by remember { mutableLongStateOf(0L) }
     val edge = with(density) { 90.dp.toPx() }
 
-    fun reorder(id: String, at: Offset) {
+    // Moves the dragged block once its middle crosses the middle of the block it's over, in the
+    // direction it's travelling. Crossing back is needed to undo it, so blocks never flicker.
+    fun reorder(id: String) {
         val now = System.currentTimeMillis()
-        if (now - lastSwap < 200) return
-        val target = bounds.entries.firstOrNull { it.key != id && it.value.contains(at) }?.key ?: return
+        if (now - lastSwap < 120) return
+        val slot = bounds[id] ?: return
+        val center = Offset(pointer.x - grab.x + slot.width / 2f, pointer.y - grab.y + slot.height / 2f)
+        val order = actions.store.data.modes.firstOrNull { it.id == mode.id }?.blocks?.map { it.id } ?: return
+        val from = order.indexOf(id)
+        if (from < 0) return
+        val target = order.withIndex().firstOrNull { (i, other) ->
+            if (other == id) return@firstOrNull false
+            val r = bounds[other] ?: return@firstOrNull false
+            if (!r.contains(center)) return@firstOrNull false
+            val sameRow = abs(r.top - slot.top) < 2f
+            if (i > from) {
+                if (sameRow) center.x > r.center.x else center.y > r.center.y
+            } else {
+                if (sameRow) center.x < r.center.x else center.y < r.center.y
+            }
+        }?.value ?: return
         lastSwap = now
         Haptics.tick(view)
         actions.store.updateMode(mode.id) { m ->
             val list = m.blocks.toMutableList()
-            val from = list.indexOfFirst { it.id == id }
-            val to = list.indexOfFirst { it.id == target }
-            if (from < 0 || to < 0) m else {
-                val b = list.removeAt(from)
-                list.add(to, b)
+            val f = list.indexOfFirst { it.id == id }
+            val t = list.indexOfFirst { it.id == target }
+            if (f < 0 || t < 0) m else {
+                val b = list.removeAt(f)
+                list.add(t, b)
                 m.copy(blocks = list)
             }
         }
@@ -507,7 +526,7 @@ private fun HomeScreen(
                                                     change.consume()
                                                     val now = bounds[block.id] ?: r
                                                     pointer = now.topLeft + change.position
-                                                    reorder(block.id, pointer)
+                                                    reorder(block.id)
                                                     autoScroll(pointer)
                                                 }
                                                 dragId = null
@@ -758,4 +777,8 @@ private suspend fun AwaitPointerEventScope.awaitHold(down: PointerInputChange, e
         true
     }
     return if (ended == null) last else null
+}
+
+internal inline fun debugLog(message: () -> String) {
+    if (dev.bags156.launcher.BuildConfig.DEBUG) android.util.Log.d("LauncherGestures", message())
 }
