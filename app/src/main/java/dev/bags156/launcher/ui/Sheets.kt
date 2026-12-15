@@ -392,7 +392,10 @@ private fun WidgetRow(info: AppWidgetProviderInfo, onClick: () -> Unit) {
         }
         Column(Modifier.weight(1f)) {
             Text(info.loadLabel(pm), style = Type.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val cells = "${((info.minWidth + 30) / 70).coerceAtLeast(1)} × ${((info.minHeight + 30) / 70).coerceAtLeast(1)}"
+            // minWidth and minHeight are in pixels; a home screen cell is about 70 dp wide less a 30 dp gap.
+            val d = context.resources.displayMetrics.density
+            fun cells(px: Int) = kotlin.math.ceil((px / d + 30f) / 70f).toInt().coerceIn(1, 8)
+            val cells = "${cells(info.minWidth)} × ${cells(info.minHeight)}"
             Text(cells, style = Type.tiny)
         }
     }

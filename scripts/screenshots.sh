@@ -113,7 +113,12 @@ tap_text "Add block"
 shoot 18-add-block 2
 tap_text "Android widget"
 shoot 19-widget-picker 4
-tap_text "Analog clock" || true
+tap_text "Search widgets"
+adb shell input text analog
+sleep 2
+adb shell input keyevent KEYCODE_BACK
+shoot 19b-widget-search 2
+tap_text "Analog" || true
 sleep 2
 shoot 20-bind-dialog 2
 tap_text "Create" || true
