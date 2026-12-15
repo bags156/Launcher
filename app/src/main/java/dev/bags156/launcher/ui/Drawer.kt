@@ -85,6 +85,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.sp
 import dev.bags156.launcher.data.AppEntry
 import dev.bags156.launcher.data.LauncherData
@@ -335,18 +337,21 @@ private fun AllApps(
         sections.forEach { s -> map[s.key] = i; i += 1 + s.apps.size }
         map
     }
-    val frequent = remember(data.usage, apps) {
-        data.usage.entries.sortedByDescending { it.value }.mapNotNull { e -> apps.firstOrNull { it.key == e.key } }.take(columns)
+    // The minimal look lists names only, one per line.
+    val textOnly = mode.minimal
+    val frequent = remember(data.usage, apps, textOnly) {
+        if (textOnly) emptyList()
+        else data.usage.entries.sortedByDescending { it.value }.mapNotNull { e -> apps.firstOrNull { it.key == e.key } }.take(columns)
     }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
+            columns = GridCells.Fixed(if (textOnly) 1 else columns),
             state = grid,
-            contentPadding = PaddingValues(start = 12.dp, end = 34.dp, top = 14.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(start = if (textOnly) 20.dp else 12.dp, end = 34.dp, top = 14.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (textOnly) 2.dp else 18.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(connection)
@@ -381,7 +386,10 @@ private fun AllApps(
                         modifier = Modifier.padding(start = 10.dp, top = 6.dp))
                 }
                 section.apps.forEach { app ->
-                    item(key = app.key) { DrawerIcon(app, data, dots, ui, actions, progress, Modifier.animateItem()) }
+                    item(key = app.key) {
+                        if (textOnly) DrawerName(app, data, ui, actions, progress, Modifier.animateItem())
+                        else DrawerIcon(app, data, dots, ui, actions, progress, Modifier.animateItem())
+                    }
                 }
             }
         }
@@ -483,6 +491,24 @@ private fun DrawerIcon(
             onLongClick = { ui.sheet = Sheet.AppMenu(app.key) },
         ) { bounds -> actions.launch(app, bounds) }
     }
+}
+
+/** One app in the minimal drawer: its name, nothing else. */
+@Composable
+private fun DrawerName(app: AppEntry, data: LauncherData, ui: UiState, actions: Actions, progress: () -> Float, modifier: Modifier = Modifier) {
+    val label = data.labelOf(app.key, app.label)
+    Text(
+        label,
+        style = Type.body.copy(fontSize = 22.sp, fontWeight = FontWeight.Light, color = Ink.Text),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = (progress() * 1.6f - 0.4f).coerceIn(0f, 1f) }
+            .semantics { contentDescription = label }
+            .tap(onLongClick = { ui.sheet = Sheet.AppMenu(app.key) }, label = label) { actions.launch(app, null) }
+            .padding(vertical = 9.dp),
+    )
 }
 
 /* -------------------------------------------------------------- Results -------------------------------------------------------------- */

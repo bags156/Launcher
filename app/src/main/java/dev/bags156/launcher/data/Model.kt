@@ -16,7 +16,7 @@ enum class AppsDisplay { ROW, GRID, FOLDER }
 enum class Gesture { SWIPE_UP, SWIPE_DOWN, DOUBLE_TAP, SWIPE_LEFT, SWIPE_RIGHT }
 enum class ActionKind { NONE, DRAWER, SEARCH, NOTIFICATIONS, QUICK_SETTINGS, LOCK, APP, EDIT, MODES }
 enum class BackgroundKind { BLACK, PHOTO, WALLPAPER }
-enum class TriggerKind { MANUAL, TIME, BLUETOOTH }
+enum class TriggerKind { MANUAL, TIME, BLUETOOTH, DND }
 
 data class Block(
     val id: String,
@@ -57,6 +57,8 @@ data class Mode(
     val background: Background? = null,
     /** When not empty, the app drawer shows only these apps until "Show all" is tapped. */
     val focusApps: List<String> = emptyList(),
+    /** The minimal look: thin clock and your pinned apps as a list of names, nothing else. */
+    val minimal: Boolean = false,
 )
 
 data class GestureAction(val kind: ActionKind, val app: String = "")
@@ -83,6 +85,10 @@ data class Settings(
     val searchCalendar: Boolean = true,
     /** The "glass over your photo" card on the home screen has been answered. */
     val glassHint: Boolean = false,
+    /** Rows of apps you pin at the bottom of the home screen. */
+    val pinnedRows: Int = 2,
+    /** A row of your most used apps under the pinned ones. */
+    val frequentRow: Boolean = true,
 )
 
 data class LauncherData(
@@ -96,8 +102,16 @@ data class LauncherData(
     val usage: Map<String, Int> = emptyMap(),
     val lastUsed: Map<String, Long> = emptyMap(),
     val dockSeeded: Boolean = false,
+    /** When [manualMode] was picked, so a later Do Not Disturb can win over it (and not an earlier one). */
+    val manualAt: Long = 0L,
+    /** The most-used row as last shown. It only changes while the screen is off (FrequentRow). */
+    val frequent: List<String> = emptyList(),
 ) {
     fun mode(id: String): Mode? = modes.firstOrNull { it.id == id }
+    /** A minimal mode with no apps of its own shows the first mode's. */
+    fun pinnedOwner(mode: Mode): Mode = if (mode.minimal && mode.dock.isEmpty()) modes.firstOrNull() ?: mode else mode
+    fun pinnedOf(mode: Mode): List<String> = pinnedOwner(mode).dock
+    fun pinnedLimit(): Int = settings.pinnedRows * settings.columns
     fun backgroundOf(mode: Mode): Background = mode.background ?: modes.firstOrNull()?.background ?: Background()
     fun labelOf(key: String, original: String): String = renames[key]?.takeIf { it.isNotBlank() } ?: original
     fun allTags(): List<String> = tags.values.flatten().toSortedSet(String.CASE_INSENSITIVE_ORDER).toList()
@@ -149,7 +163,12 @@ fun newId(prefix: String = "b"): String = prefix + java.lang.Long.toString(Syste
 fun defaultBlocks(): List<Block> = listOf(
     Block(id = newId(), type = BlockType.CLOCK),
     Block(id = newId(), type = BlockType.MEDIA),
-    Block(id = newId(), type = BlockType.FREQUENT, title = "Frequent"),
+)
+
+/** Goes minimal whenever Do Not Disturb is on. */
+fun quietMode(): Mode = Mode(
+    id = "quiet", name = "Quiet", icon = "quiet", trigger = TriggerKind.DND, minimal = true,
+    background = Background(BackgroundKind.BLACK), blocks = listOf(Block(id = newId(), type = BlockType.CLOCK)),
 )
 
 fun defaultModes(): List<Mode> {
@@ -170,6 +189,7 @@ fun defaultModes(): List<Mode> {
         Mode(id = "night", name = "Night", icon = "moon", trigger = TriggerKind.TIME,
             startMin = 23 * 60, endMin = 6 * 60, enabled = false,
             blocks = listOf(Block(id = newId(), type = BlockType.CLOCK, showGreeting = false))),
+        quietMode(),
     )
 }
 
@@ -225,6 +245,7 @@ fun Mode.toJson(): JSONObject = JSONObject()
     .put("dock", dock.toJsonArray())
     .put("background", background?.toJson() ?: JSONObject.NULL)
     .put("focusApps", focusApps.toJsonArray())
+    .put("minimal", minimal)
 
 fun modeFromJson(o: JSONObject): Mode {
     val blocksJson = o.optJSONArray("blocks")
@@ -245,6 +266,7 @@ fun modeFromJson(o: JSONObject): Mode {
         dock = o.optJSONArray("dock").strings(),
         background = if (o.isNull("background")) null else backgroundFromJson(o.optJSONObject("background")),
         focusApps = o.optJSONArray("focusApps").strings(),
+        minimal = o.optBoolean("minimal", false),
     )
 }
 
@@ -264,6 +286,7 @@ fun Settings.toJson(): JSONObject = JSONObject()
     })
     .put("onboarded", onboarded).put("searchContacts", searchContacts).put("searchCalendar", searchCalendar)
     .put("glassHint", glassHint)
+    .put("pinnedRows", pinnedRows).put("frequentRow", frequentRow)
 
 fun settingsFromJson(o: JSONObject?): Settings {
     if (o == null) return Settings()
@@ -301,6 +324,8 @@ fun settingsFromJson(o: JSONObject?): Settings {
         searchContacts = o.optBoolean("searchContacts", true),
         searchCalendar = o.optBoolean("searchCalendar", true),
         glassHint = o.optBoolean("glassHint", false),
+        pinnedRows = o.optInt("pinnedRows", d.pinnedRows).coerceIn(1, 3),
+        frequentRow = o.optBoolean("frequentRow", d.frequentRow),
     )
 }
 
@@ -315,9 +340,15 @@ fun LauncherData.toJson(): JSONObject = JSONObject()
     .put("usage", JSONObject().also { u -> usage.forEach { (k, v) -> u.put(k, v) } })
     .put("lastUsed", JSONObject().also { u -> lastUsed.forEach { (k, v) -> u.put(k, v) } })
     .put("dockSeeded", dockSeeded)
+    .put("manualAt", manualAt)
+    .put("frequent", frequent.toJsonArray())
 
-/** 2: the keyboard no longer opens with every swipe into the drawer (0.2.0). */
-const val FORMAT = 2
+/**
+ * 2: the keyboard no longer opens with every swipe into the drawer (0.2.0).
+ * 3: apps pinned in rows at the bottom; the most-used row replaces Frequent blocks; a Quiet mode
+ *    goes minimal with Do Not Disturb (0.3.0).
+ */
+const val FORMAT = 3
 
 fun launcherDataFromJson(o: JSONObject): LauncherData {
     val format = o.optInt("format", 1)
@@ -326,6 +357,10 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
         modesJson.optJSONObject(it)?.let(::modeFromJson)
     }
     if (modes.isEmpty()) modes = defaultModes()
+    else if (format < 3) {
+        modes = modes.map { m -> m.copy(blocks = m.blocks.filterNot { it.type == BlockType.FREQUENT }) }
+        if (modes.none { it.trigger == TriggerKind.DND }) modes = modes + quietMode()
+    }
     // The first mode is the fallback for every schedule, so it never has a trigger and is always on.
     modes = listOf(modes.first().copy(trigger = TriggerKind.MANUAL, enabled = true,
         background = modes.first().background ?: Background())) + modes.drop(1)
@@ -348,5 +383,35 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
         usage = usage,
         lastUsed = lastUsed,
         dockSeeded = o.optBoolean("dockSeeded", false),
+        manualAt = o.optLong("manualAt", 0L),
+        frequent = o.optJSONArray("frequent").strings(),
     )
+}
+
+/**
+ * The most-used row, kept steady: an app that stays among the top few keeps its slot, and only
+ * the slots of apps that dropped out are refilled, in order of use.
+ */
+object FrequentRow {
+    fun ranking(data: LauncherData, skip: Set<String>, installed: Set<String>): List<String> =
+        data.usage.entries.asSequence()
+            .filter { it.key !in data.hidden && it.key !in skip && it.key in installed && it.value > 0 }
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenByDescending { data.lastUsed[it.key] ?: 0L })
+            .map { it.key }
+            .toList()
+
+    fun update(old: List<String>, ranking: List<String>, size: Int): List<String> {
+        val top = ranking.take(size)
+        val kept: MutableList<String?> = old.take(size).map { if (it in top) it else null }.toMutableList()
+        while (kept.size < size) kept.add(null)
+        val fresh = top.filterNot { it in kept }.iterator()
+        for (i in kept.indices) if (kept[i] == null && fresh.hasNext()) kept[i] = fresh.next()
+        return kept.filterNotNull()
+    }
+
+    /** What to show now: the saved row, minus apps that became pinned or hidden, topped up live. */
+    fun shown(saved: List<String>, ranking: List<String>, skip: Set<String>, installed: Set<String>, size: Int): List<String> {
+        val base = saved.filter { it !in skip && it in installed }.take(size)
+        return base + ranking.filterNot { it in base }.take(size - base.size)
+    }
 }

@@ -149,6 +149,6 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
     }
 
     fun switchMode(mode: Mode?) {
-        store.update { it.copy(manualMode = mode?.id.orEmpty()) }
+        store.update { it.copy(manualMode = mode?.id.orEmpty(), manualAt = System.currentTimeMillis()) }
     }
 }

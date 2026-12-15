@@ -69,6 +69,41 @@ demo --es screen edit
 shoot 03-edit 4
 demo --es screen edit --ez select true
 shoot 03b-edit-selected 4
+demo --es screen edit
+sleep 2
+# Drag the first pinned app onto the fourth slot.
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+adb shell cat /sdcard/ui.xml > ui.xml
+PINS=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+try:
+    nodes = list(ET.parse("ui.xml").iter("node"))
+except ET.ParseError:
+    nodes = []
+names = [(n.get("content-desc") or "")[6:] for n in nodes if (n.get("content-desc") or "").startswith("Unpin ")]
+out = []
+for name in names:
+    for n in nodes:
+        if (n.get("content-desc") or "") == name:
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+            out.append(f"{(x1 + x2) // 2} {y1 + 70}")
+            break
+print(";".join(out[:4]))
+PY
+)
+echo "pinned: $PINS"
+FROM=${PINS%%;*}; TO=${PINS##*;}
+if [ -n "$FROM" ] && [ "$FROM" != "$TO" ]; then
+  FX=${FROM% *}; FY=${FROM#* }; TX=${TO% *}; TY=${TO#* }
+  adb shell input motionevent DOWN $FX $FY
+  for step in 1 2 3 4 5 6 7 8 9 10; do
+    adb shell input motionevent MOVE $((FX + (TX - FX) * step / 10)) $((FY + (TY - FY) * step / 10 - 20))
+  done
+  shoot 03c-pin-dragging 0
+  adb shell input motionevent UP $TX $((TY - 20))
+  shoot 03d-pin-dropped 2
+  adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout-after-pin-drag.txt" 2>&1 || true
+fi
 
 demo --es screen drawer
 shoot 04-drawer 4
@@ -138,7 +173,7 @@ tap_text "Search"
 shoot 16b-dock-search 3
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell input keyevent KEYCODE_HOME; sleep 2
-# Long-press the note and drag it down in one motion: it should move below the folders.
+# Long-press the note and drag it up in one motion: it should move above the clock.
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
 adb shell cat /sdcard/ui.xml > ui.xml
 POINT=$(python3 - <<'PY'
@@ -162,17 +197,17 @@ if [ -n "$POINT" ]; then
   adb logcat -c || true
   adb shell input motionevent DOWN $X $Y
   sleep 1.2
-  for step in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input motionevent MOVE $X $((Y + step * 45)); sleep 0.05; done
+  for step in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input motionevent MOVE $X $((Y - step * 40)); sleep 0.05; done
   shoot 16c-dragging 0
-  adb shell input motionevent UP $X $((Y + 540))
+  adb shell input motionevent UP $X $((Y - 480))
   shoot 16d-dropped 2
   adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout-after-drag.txt" 2>&1 || true
   adb logcat -d -s LauncherGestures > "$OUT/gestures-drag.txt" || true
   tap_text "Done"
   sleep 1
 fi
-# Long-press an empty spot: edit mode.
-adb shell input swipe $((W / 2)) $((H * 79 / 100)) $((W / 2 + 1)) $((H * 79 / 100 + 1)) 900
+# Long-press an empty spot (between the blocks and the app rows): edit mode.
+adb shell input swipe $((W / 2)) $((H * 52 / 100)) $((W / 2 + 1)) $((H * 52 / 100 + 1)) 900
 shoot 17-longpress-edit 2
 # Add a widget the way a person would: Add block, Android widget, pick one, allow it.
 tap_text "Add block"
@@ -204,5 +239,18 @@ tap_text "Everyday"
 shoot 23-mode-menu 3
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout.txt" 2>&1 || true
+
+# Do Not Disturb: the home screen should morph to the minimal look, and back when it's off.
+demo --es screen home
+sleep 2
+adb shell cmd notification set_dnd on
+shoot 24a-dnd-morphing 0
+shoot 24-dnd-minimal 3
+adb shell input swipe $((W / 2)) $((H * 60 / 100)) $((W / 2)) $((H * 25 / 100)) 400
+shoot 25-minimal-drawer 3
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell cmd notification set_dnd off
+shoot 26a-dnd-off-morphing 0
+shoot 26-dnd-off 3
 
 adb logcat -d -t 400 | grep -E "AndroidRuntime|FATAL|LauncherWidgets|ActivityTaskManager.*(launcher|deskclock)" > "$OUT/logcat.txt" || true

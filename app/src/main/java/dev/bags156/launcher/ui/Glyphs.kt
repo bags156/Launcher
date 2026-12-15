@@ -34,6 +34,8 @@ object Glyph {
     const val chevronUp = "M6 15l6-6 6 6"
     const val back = "M19 12H5M11 6l-6 6 6 6"
     const val moon = "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"
+    /** Do Not Disturb: a circle with a bar. */
+    const val quiet = "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17M8 12h8"
     const val sunrise = "M3 18h18M6.3 14a6 6 0 0 1 11.4 0M12 4v3M4.9 7.9l2.1 2.1M19.1 7.9L17 10"
     const val sun = "M12 7.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"
     const val briefcase = "M3 8h18v11H3zM9 8V5h6v3M3 13h18"
@@ -97,7 +99,7 @@ object Glyph {
     val modeIcons: List<Pair<String, String>> = listOf(
         "home" to home, "sunrise" to sunrise, "sun" to sun, "briefcase" to briefcase, "book" to book,
         "car" to car, "moon" to moon, "star" to star, "heart" to heart, "dumbbell" to dumbbell,
-        "coffee" to coffee, "gamepad" to gamepad,
+        "coffee" to coffee, "gamepad" to gamepad, "quiet" to quiet,
     )
 
     fun mode(name: String): String = modeIcons.firstOrNull { it.first == name }?.second ?: home

@@ -9,6 +9,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import dev.bags156.launcher.system.Dnd
+import dev.bags156.launcher.data.TriggerKind
+import dev.bags156.launcher.data.FrequentRow
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.border
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -125,10 +133,11 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
     val dots by NotificationWatcher.dots.collectAsState()
     val media by Media.now.collectAsState()
     val bt by Bluetooth.connected.collectAsState()
+    val dnd by Dnd.since.collectAsState()
     val now by rememberNow()
     val battery by rememberBattery()
 
-    val mode = remember(data, now, bt) { ModeResolver.resolve(data, now, bt) }
+    val mode = remember(data, now, bt, dnd) { ModeResolver.resolve(data, now, bt, dnd) }
     val background = data.backgroundOf(mode)
     val context = LocalContext.current
     // The photo, plus a small frosted copy made once for every glass surface to share.
@@ -137,13 +146,20 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
             Backgrounds.load(context, background.photo)?.let { it.asImageBitmap() to Backgrounds.frosted(it).asImageBitmap() }
         } else null
     }
+    // The last photo is kept so it can fade out when a mode turns to black (Do Not Disturb at night).
+    var lastPhotos by remember { mutableStateOf<Pair<ImageBitmap, ImageBitmap>?>(null) }
+    var lastDim by remember { mutableStateOf(background.dim / 100f) }
+    LaunchedEffect(photos, background.dim) { photos?.let { lastPhotos = it; lastDim = background.dim / 100f } }
+    val photoShown by animateFloatAsState(
+        if (background.kind == BackgroundKind.PHOTO && photos != null) 1f else 0f, tween(900), label = "photo",
+    )
     val accent = Color(data.settings.accent.toInt())
 
     LauncherTheme(accent) {
         val onPhoto = background.kind != BackgroundKind.BLACK
         val appMap = remember(apps) { apps.associateBy { it.key } }
         val smart = rememberSmart(now, media, battery, data.settings.searchCalendar && dev.bags156.launcher.search.Providers.hasCalendar(context))
-        val env = HomeEnv(data, mode, appMap, now, smart, media, dots, onPhoto, ui.editing)
+        val env = HomeEnv(data, mode, appMap, now, smart, media, dots, onPhoto, ui.editing, dnd = dnd > 0L)
 
         BoxWithConstraints(Modifier.fillMaxSize().background(if (background.kind == BackgroundKind.WALLPAPER) Color.Transparent else Ink.Black)) {
             val density = LocalDensity.current
@@ -172,14 +188,18 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
 
             CompositionLocalProvider(LocalBackdrop provides backdrop, LocalOnPhoto provides onPhoto) {
                 // Background: your photo, dimmed. As the drawer rises, the frosted copy fades in over it.
-                if (pair != null && background.kind == BackgroundKind.PHOTO) {
-                    Image(pair.first, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = background.dim / 100f)))
-                    if (p > 0.001f) {
-                        Image(pair.second, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = p })
-                        Box(Modifier.fillMaxSize().graphicsLayer { alpha = p }.background(Color.Black.copy(alpha = 0.40f)))
+                val shownPair = pair ?: lastPhotos
+                if (shownPair != null && photoShown > 0.001f) {
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = photoShown }) {
+                        Image(shownPair.first, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (pair != null) background.dim / 100f else lastDim)))
+                        if (p > 0.001f) {
+                            Image(shownPair.second, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = p })
+                            Box(Modifier.fillMaxSize().graphicsLayer { alpha = p }.background(Color.Black.copy(alpha = 0.40f)))
+                        }
                     }
-                } else if (p > 0.001f) {
+                }
+                if (p > 0.001f && background.kind != BackgroundKind.PHOTO) {
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = p }.background(Color.Black.copy(alpha = if (onPhoto) 0.62f else 1f)))
                 }
 
@@ -284,6 +304,8 @@ private fun HomeScreen(
     val upOpens = gestures[Gesture.SWIPE_UP]?.kind.let { it == ActionKind.DRAWER || it == ActionKind.SEARCH }
     val downOpens = !upOpens && gestures[Gesture.SWIPE_DOWN]?.kind.let { it == ActionKind.DRAWER || it == ActionKind.SEARCH }
     val editing by rememberUpdatedState(ui.editing)
+    val minimal by rememberUpdatedState(mode.minimal)
+    LaunchedEffect(mode.minimal) { if (mode.minimal) { ui.editing = false; ui.selectedBlock = null } }
 
     var pull by remember { mutableStateOf(0f) }
     var fired by remember { mutableStateOf(false) }
@@ -452,7 +474,7 @@ private fun HomeScreen(
                     onLongPress = {
                         if (!editing) {
                             Haptics.press(view)
-                            ui.editing = true
+                            if (minimal) ui.sheet = Sheet.ModeMenu else ui.editing = true
                         }
                     },
                     onTap = {
@@ -477,131 +499,151 @@ private fun HomeScreen(
             .then(if (showBar) Modifier.statusBarsPadding() else Modifier.padding(top = 28.dp))
             .navigationBarsPadding()
     ) {
-        Box(dragOpen) { Header(env, ui) }
-        Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { viewport = it.boundsInRoot() }) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .nestedScroll(connection)
-                    .verticalScroll(scroll)
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 18.dp, bottom = 24.dp)
-            ) {
-                if (showHint) {
-                    GlassHint(
-                        onChoose = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                        onDismiss = { actions.store.updateSettings { it.copy(glassHint = true) } },
-                    )
-                    Spacer(Modifier.height(14.dp))
+        // The whole home screen morphs between the full look and the minimal one.
+        AnimatedContent(
+            targetState = mode.minimal,
+            transitionSpec = {
+                if (targetState) {
+                    fadeIn(tween(650, delayMillis = 260)).togetherWith(fadeOut(tween(360)) + scaleOut(tween(420), targetScale = 0.96f))
+                } else {
+                    (fadeIn(tween(520, delayMillis = 160)) + scaleIn(tween(560, delayMillis = 160), initialScale = 1.03f))
+                        .togetherWith(fadeOut(tween(300)))
                 }
-                // A new mode's blocks rise in gently.
-                val appear = remember(mode.id) { Animatable(0f) }
-                LaunchedEffect(mode.id) { appear.animateTo(1f, Motion.spatialSlow()) }
-                Box(Modifier.graphicsLayer { alpha = appear.value; translationY = (1f - appear.value) * 24.dp.toPx() }) {
-                    BlockFlow(mode.blocks.map { it.size }, gap = 14.dp, modifier = Modifier.fillMaxWidth()) {
-                        mode.blocks.forEach { block ->
-                            androidx.compose.runtime.key(block.id) {
-                                val dragging = dragId == block.id
-                                val selected = ui.editing && ui.selectedBlock == block.id
-                                Box(
-                                    Modifier
-                                        .onGloballyPositioned { bounds[block.id] = it.boundsInRoot() }
-                                        .animatePlacement(enabled = !dragging)
-                                        // One gesture: in edit mode a block drags as soon as you move it;
-                                        // otherwise a long-press picks it up and you keep dragging.
-                                        .pointerInput(block.id) {
-                                            awaitEachGesture {
-                                                val down = awaitFirstDown(requireUnconsumed = false)
-                                                val start = (if (editing) {
-                                                    awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
-                                                } else {
-                                                    // A little longer than an app icon's own long-press, so its menu wins.
-                                                    awaitHold(down, extraMillis = 120L)?.takeIf { ui.sheet == null }?.also {
-                                                        if (!ui.editing) Haptics.press(view) else Haptics.tick(view)
-                                                        ui.editing = true
-                                                    }
-                                                }) ?: return@awaitEachGesture
-                                                val r = bounds[block.id] ?: return@awaitEachGesture
-                                                dragId = block.id
-                                                ui.selectedBlock = block.id
-                                                grab = down.position
-                                                pointer = r.topLeft + start.position
-                                                drag(start.id) { change ->
-                                                    change.consume()
-                                                    val now = bounds[block.id] ?: r
-                                                    pointer = now.topLeft + change.position
-                                                    reorder(block.id)
-                                                    autoScroll(pointer)
-                                                }
-                                                dragId = null
-                                            }
-                                        }
-                                        .zIndex(if (dragging) 2f else if (selected) 1f else 0f)
-                                        .graphicsLayer {
-                                            if (dragging) {
-                                                val r = bounds[block.id]
-                                                if (r != null) {
-                                                    translationX = pointer.x - grab.x - r.left
-                                                    translationY = pointer.y - grab.y - r.top
-                                                }
-                                                scaleX = 1.04f; scaleY = 1.04f
-                                            }
-                                        }
-                                        .drawWithContent {
-                                            drawContent()
-                                            if (editAmount > 0.01f) {
-                                                val c = if (selected || dragging) accent else Color.White.copy(alpha = 0.22f)
-                                                drawRoundRect(
-                                                    color = c.copy(alpha = c.alpha * editAmount),
-                                                    cornerRadius = CornerRadius(26.dp.toPx()),
-                                                    style = Stroke(width = (if (selected) 1.8f else 1.1f).dp.toPx()),
-                                                )
-                                            }
-                                        }
-                                ) {
-                                    Box(Modifier.graphicsLayer { val s = 1f - 0.06f * editAmount; scaleX = s; scaleY = s }) {
-                                        BlockView(block, env, ui, actions)
-                                    }
-                                    if (ui.editing) {
-                                        // While arranging, taps pick blocks instead of reaching apps and widgets.
+            },
+            label = "morph",
+            modifier = Modifier.fillMaxSize(),
+        ) { isMinimal ->
+            if (isMinimal) {
+                MinimalHome(env, ui, actions, connection) { ui.searchWithKeyboard = true; ui.drawerRequested++ }
+            } else Column(Modifier.fillMaxSize()) {
+                Box(dragOpen) { Header(env, ui) }
+                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { viewport = it.boundsInRoot() }) {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .nestedScroll(connection)
+                            .verticalScroll(scroll)
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 18.dp, bottom = 24.dp)
+                    ) {
+                        if (showHint) {
+                            GlassHint(
+                                onChoose = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                onDismiss = { actions.store.updateSettings { it.copy(glassHint = true) } },
+                            )
+                            Spacer(Modifier.height(14.dp))
+                        }
+                        // A new mode's blocks rise in gently.
+                        val appear = remember(mode.id) { Animatable(0f) }
+                        LaunchedEffect(mode.id) { appear.animateTo(1f, Motion.spatialSlow()) }
+                        Box(Modifier.graphicsLayer { alpha = appear.value; translationY = (1f - appear.value) * 24.dp.toPx() }) {
+                            BlockFlow(mode.blocks.map { it.size }, gap = 14.dp, modifier = Modifier.fillMaxWidth()) {
+                                mode.blocks.forEach { block ->
+                                    androidx.compose.runtime.key(block.id) {
+                                        val dragging = dragId == block.id
+                                        val selected = ui.editing && ui.selectedBlock == block.id
                                         Box(
-                                            Modifier.matchParentSize().clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
-                                            ) { ui.selectedBlock = if (selected) null else block.id }
-                                        )
-                                        val tools by animateFloatAsState(if (selected && !dragging) 1f else 0f, Motion.bouncy(), label = "tools")
-                                        if (tools > 0.01f) {
-                                            Box(
-                                                Modifier.align(Alignment.TopEnd).padding(8.dp).graphicsLayer {
-                                                    alpha = tools.coerceIn(0f, 1f)
-                                                    val s = 0.8f + 0.2f * tools
-                                                    scaleX = s; scaleY = s
-                                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f)
+                                            Modifier
+                                                .onGloballyPositioned { bounds[block.id] = it.boundsInRoot() }
+                                                .animatePlacement(enabled = !dragging)
+                                                // One gesture: in edit mode a block drags as soon as you move it;
+                                                // otherwise a long-press picks it up and you keep dragging.
+                                                .pointerInput(block.id) {
+                                                    awaitEachGesture {
+                                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                                        val start = (if (editing) {
+                                                            awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                                                        } else {
+                                                            // A little longer than an app icon's own long-press, so its menu wins.
+                                                            awaitHold(down, extraMillis = 120L)?.takeIf { ui.sheet == null }?.also {
+                                                                if (!ui.editing) Haptics.press(view) else Haptics.tick(view)
+                                                                ui.editing = true
+                                                            }
+                                                        }) ?: return@awaitEachGesture
+                                                        val r = bounds[block.id] ?: return@awaitEachGesture
+                                                        dragId = block.id
+                                                        ui.selectedBlock = block.id
+                                                        grab = down.position
+                                                        pointer = r.topLeft + start.position
+                                                        drag(start.id) { change ->
+                                                            change.consume()
+                                                            val now = bounds[block.id] ?: r
+                                                            pointer = now.topLeft + change.position
+                                                            reorder(block.id)
+                                                            autoScroll(pointer)
+                                                        }
+                                                        dragId = null
+                                                    }
                                                 }
-                                            ) { BlockTools(block, mode, ui, actions) }
+                                                .zIndex(if (dragging) 2f else if (selected) 1f else 0f)
+                                                .graphicsLayer {
+                                                    if (dragging) {
+                                                        val r = bounds[block.id]
+                                                        if (r != null) {
+                                                            translationX = pointer.x - grab.x - r.left
+                                                            translationY = pointer.y - grab.y - r.top
+                                                        }
+                                                        scaleX = 1.04f; scaleY = 1.04f
+                                                    }
+                                                }
+                                                .drawWithContent {
+                                                    drawContent()
+                                                    if (editAmount > 0.01f) {
+                                                        val c = if (selected || dragging) accent else Color.White.copy(alpha = 0.22f)
+                                                        drawRoundRect(
+                                                            color = c.copy(alpha = c.alpha * editAmount),
+                                                            cornerRadius = CornerRadius(26.dp.toPx()),
+                                                            style = Stroke(width = (if (selected) 1.8f else 1.1f).dp.toPx()),
+                                                        )
+                                                    }
+                                                }
+                                        ) {
+                                            Box(Modifier.graphicsLayer { val s = 1f - 0.06f * editAmount; scaleX = s; scaleY = s }) {
+                                                BlockView(block, env, ui, actions)
+                                            }
+                                            if (ui.editing) {
+                                                // While arranging, taps pick blocks instead of reaching apps and widgets.
+                                                Box(
+                                                    Modifier.matchParentSize().clickable(
+                                                        interactionSource = remember { MutableInteractionSource() },
+                                                        indication = null,
+                                                    ) { ui.selectedBlock = if (selected) null else block.id }
+                                                )
+                                                val tools by animateFloatAsState(if (selected && !dragging) 1f else 0f, Motion.bouncy(), label = "tools")
+                                                if (tools > 0.01f) {
+                                                    Box(
+                                                        Modifier.align(Alignment.TopEnd).padding(8.dp).graphicsLayer {
+                                                            alpha = tools.coerceIn(0f, 1f)
+                                                            val s = 0.8f + 0.2f * tools
+                                                            scaleX = s; scaleY = s
+                                                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f)
+                                                        }
+                                                    ) { BlockTools(block, mode, ui, actions) }
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
+                        if (mode.blocks.isEmpty()) {
+                            Spacer(Modifier.height(40.dp))
+                            EmptySlot("Long-press to add blocks", Glyph.plus, env) { ui.editing = true; ui.sheet = Sheet.AddBlock }
+                        }
                     }
                 }
-                if (mode.blocks.isEmpty()) {
-                    Spacer(Modifier.height(40.dp))
-                    EmptySlot("Long-press to add blocks", Glyph.plus, env) { ui.editing = true; ui.sheet = Sheet.AddBlock }
+                AppRows(env, ui, actions, dragOpen)
+                AnimatedContent(
+                    targetState = ui.editing,
+                    transitionSpec = { (fadeIn(Motion.effects()) + slideInVertically(Motion.spatial()) { it / 2 }).togetherWith(fadeOut(Motion.effects())) },
+                    label = "bottom",
+                ) { arranging ->
+                    if (arranging) EditBar(ui)
+                    else SearchBar(Modifier.then(dragOpen), onAllApps = { ui.drawerRequested++ }) {
+                        ui.searchWithKeyboard = true
+                        ui.drawerRequested++
+                    }
                 }
-            }
-        }
-        AnimatedVisibility(
-            visible = ui.editing,
-            enter = slideInVertically(Motion.spatial()) { it } + fadeIn(Motion.effects()),
-            exit = slideOutVertically(Motion.spatial()) { it } + fadeOut(Motion.effects()),
-        ) { EditBar(ui) }
-        AnimatedVisibility(visible = !ui.editing, enter = fadeIn(Motion.effects()), exit = fadeOut(Motion.effects()), modifier = dragOpen) {
-            Dock(env, ui, actions) {
-                ui.searchWithKeyboard = true
-                ui.drawerRequested++
             }
         }
     }
@@ -725,44 +767,6 @@ private fun EditBar(ui: UiState) {
     }
 }
 
-/** A floating glass capsule: search on the left, your dock apps beside it. */
-@Composable
-private fun Dock(env: HomeEnv, ui: UiState, actions: Actions, onSearch: () -> Unit) {
-    val apps = env.mode.dock.mapNotNull { env.apps[it] }.take(5)
-    Row(
-        Modifier
-            .padding(horizontal = 14.dp)
-            .padding(top = 6.dp, bottom = 12.dp)
-            .fillMaxWidth()
-            .height(78.dp)
-            .glass(RoundedCornerShape(30.dp))
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(54.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.09f))
-                .semantics { contentDescription = "Search" }
-                .tap(label = "Search", onClick = onSearch),
-            contentAlignment = Alignment.Center,
-        ) { LineIcon(Glyph.search, size = 22.dp, color = Ink.Text, stroke = 1.9f) }
-        Box(Modifier.padding(horizontal = 10.dp).width(1.dp).height(34.dp).background(Color.White.copy(alpha = 0.12f)))
-        if (apps.isEmpty()) {
-            Text("Long-press an app › Add to dock", style = Type.tiny.copy(color = Ink.Text2), modifier = Modifier.weight(1f))
-        } else {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                apps.forEach { app ->
-                    AppIcon(
-                        app, env.label(app), 52.dp, env.settings.iconStyle,
-                        showLabel = false,
-                        dot = env.settings.notificationDots && app.pkg in env.dots,
-                        onLongClick = { ui.sheet = Sheet.AppMenu(app.key, inDock = true) },
-                    ) { bounds -> actions.launch(app, bounds) }
-                }
-            }
-        }
-    }
-}
-
 /**
  * Waits for the finger to stay put for a long-press plus [extraMillis]. Returns the latest change if
  * it did, or null if it lifted, moved away (a scroll) or the gesture ended.
@@ -785,4 +789,256 @@ private suspend fun AwaitPointerEventScope.awaitHold(down: PointerInputChange, e
 
 internal inline fun debugLog(message: () -> String) {
     if (dev.bags156.launcher.BuildConfig.DEBUG) android.util.Log.d("LauncherGestures", message())
+}
+
+/** The glass search bar under your apps: tap to search with the keyboard, the grid opens every app. */
+@Composable
+private fun SearchBar(modifier: Modifier, onAllApps: () -> Unit, onSearch: () -> Unit) {
+    Row(
+        modifier
+            .padding(horizontal = 14.dp)
+            .padding(top = 12.dp, bottom = 12.dp)
+            .fillMaxWidth()
+            .height(56.dp)
+            .glass(RoundedCornerShape(28.dp), weight = 1.2f)
+            .semantics { contentDescription = "Search" }
+            .tap(label = "Search", onClick = onSearch)
+            .padding(start = 20.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LineIcon(Glyph.search, size = 20.dp, color = Ink.Text2, stroke = 1.9f)
+        Spacer(Modifier.width(12.dp))
+        Text("Search", style = Type.body.copy(fontSize = 16.sp, color = Ink.Text2), modifier = Modifier.weight(1f))
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).semantics { contentDescription = "All apps" }.tap(label = "All apps", onClick = onAllApps),
+            contentAlignment = Alignment.Center,
+        ) { LineIcon(Glyph.grid, size = 20.dp, color = Ink.Text2, stroke = 2.4f) }
+    }
+}
+
+/**
+ * Your apps at the bottom of the home screen: the rows you pin, then a row of the apps you use
+ * most. In edit mode, pinned apps drag to a new place, the minus unpins, empty slots add one.
+ */
+@Composable
+private fun AppRows(env: HomeEnv, ui: UiState, actions: Actions, dragOpen: Modifier) {
+    val view = LocalView.current
+    val accent = LocalAccent.current
+    val owner = env.data.pinnedOwner(env.mode)
+    val cols = env.settings.columns
+    val limit = env.data.pinnedLimit()
+    val pinned = owner.dock.mapNotNull { env.apps[it] }.take(limit)
+    val frequent = if (!env.settings.frequentRow) emptyList() else remember(env.data, owner.dock, env.apps) {
+        val skip = owner.dock.toSet()
+        val installed = env.apps.keys
+        val ranking = FrequentRow.ranking(env.data, skip, installed)
+        FrequentRow.shown(env.data.frequent, ranking, skip, installed, cols).mapNotNull { env.apps[it] }
+    }
+    val editing = env.editing
+    val rows = if (editing) env.settings.pinnedRows else (pinned.size + cols - 1) / cols
+    if (rows == 0 && frequent.isEmpty()) return
+    val iconSize = if (cols >= 5) 50.dp else 56.dp
+    val labels = env.settings.showLabels
+    val slots = remember { mutableStateMapOf<Int, Rect>() }
+    var dragKey by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var hover by remember { mutableStateOf(-1) }
+
+    fun drop(key: String, target: Int) {
+        actions.store.updateMode(owner.id) { m ->
+            val list = m.dock.filter { it in env.apps }.toMutableList()
+            if (!list.remove(key)) m else {
+                list.add(target.coerceIn(0, list.size), key)
+                m.copy(dock = list)
+            }
+        }
+    }
+
+    Column(
+        dragOpen.fillMaxWidth().padding(horizontal = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(if (labels) 10.dp else 18.dp),
+    ) {
+        for (r in 0 until rows) {
+            Row(Modifier.fillMaxWidth()) {
+                for (c in 0 until cols) {
+                    val i = r * cols + c
+                    val app = pinned.getOrNull(i)
+                    val dragging = app != null && dragKey == app.key
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .onGloballyPositioned { slots[i] = it.boundsInRoot() }
+                            .zIndex(if (dragging) 2f else 0f),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        if (editing && hover == i && dragKey != null && !dragging) {
+                            Box(Modifier.size(iconSize + 8.dp).clip(RoundedCornerShape(20.dp)).background(accent.copy(alpha = 0.18f)))
+                        }
+                        when {
+                            app != null -> Box(
+                                Modifier
+                                    .pointerInput(app.key, editing) {
+                                        if (!editing) return@pointerInput
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            val start = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                                                ?: return@awaitEachGesture
+                                            Haptics.tick(view)
+                                            dragKey = app.key
+                                            dragOffset = start.position - down.position
+                                            val origin = slots[i]?.topLeft ?: Offset.Zero
+                                            drag(start.id) { change ->
+                                                change.consume()
+                                                dragOffset = change.position - down.position
+                                                val at = origin + change.position
+                                                val over = slots.entries.firstOrNull { (idx, rect) -> idx < rows * cols && rect.contains(at) }?.key ?: -1
+                                                if (over != hover) { hover = over; if (over >= 0) Haptics.tick(view) }
+                                            }
+                                            val target = hover
+                                            dragKey = null
+                                            dragOffset = Offset.Zero
+                                            hover = -1
+                                            if (target >= 0 && target != i) { Haptics.confirm(view); drop(app.key, target) }
+                                        }
+                                    }
+                                    .graphicsLayer {
+                                        if (dragging) {
+                                            translationX = dragOffset.x
+                                            translationY = dragOffset.y
+                                            scaleX = 1.12f; scaleY = 1.12f
+                                        }
+                                    },
+                            ) {
+                                AppIcon(
+                                    app, env.label(app), iconSize, env.settings.iconStyle,
+                                    showLabel = labels,
+                                    dot = !editing && env.settings.notificationDots && app.pkg in env.dots,
+                                    labelColor = if (env.glass) Ink.Text else Ink.Text2,
+                                    onLongClick = if (editing) null else ({ ui.sheet = Sheet.AppMenu(app.key, inDock = true) }),
+                                ) { bounds -> if (!editing) actions.launch(app, bounds) }
+                                if (editing && !dragging) {
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.TopCenter)
+                                            .offset(x = iconSize / 2 - 2.dp, y = (-6).dp)
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF2A2A2E))
+                                            .border(1.dp, Ink.Line3, CircleShape)
+                                            .semantics { contentDescription = "Unpin ${env.label(app)}" }
+                                            .tap(label = "Unpin") {
+                                                actions.store.updateMode(owner.id) { m -> m.copy(dock = m.dock - app.key) }
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) { LineIcon(Glyph.minus, size = 13.dp, color = Ink.Text, stroke = 2.4f) }
+                                }
+                            }
+                            editing -> Box(
+                                Modifier
+                                    .size(iconSize)
+                                    .clip(CircleShape)
+                                    .dashed(Ink.Line3, corner = iconSize / 2)
+                                    .semantics { contentDescription = "Pin an app" }
+                                    .tap(label = "Pin an app") { ui.sheet = Sheet.PickApps(PickPurpose.Dock) },
+                                contentAlignment = Alignment.Center,
+                            ) { LineIcon(Glyph.plus, size = 18.dp, color = Ink.Text2, stroke = 2f) }
+                        }
+                    }
+                }
+            }
+        }
+        if (frequent.isNotEmpty()) {
+            if (editing) Text(
+                "MOST USED · FILLS IN BY ITSELF",
+                style = Type.label.copy(color = Ink.Text2).onPhoto(env.glass),
+                modifier = Modifier.padding(start = 10.dp, top = 4.dp),
+            )
+            Row(Modifier.fillMaxWidth().graphicsLayer { alpha = if (editing) 0.45f else 1f }) {
+                frequent.forEach { app ->
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                        AppIcon(
+                            app, env.label(app), iconSize, env.settings.iconStyle,
+                            showLabel = labels,
+                            dot = !editing && env.settings.notificationDots && app.pkg in env.dots,
+                            labelColor = if (env.glass) Ink.Text else Ink.Text2,
+                            onLongClick = if (editing) null else ({ ui.sheet = Sheet.AppMenu(app.key) }),
+                        ) { bounds -> if (!editing) actions.launch(app, bounds) }
+                    }
+                }
+                repeat(cols - frequent.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/**
+ * The minimal look: a thin clock, the date, and your pinned apps as plain names near your thumb.
+ * Nothing else: no widgets, no badges, no most-used row.
+ */
+@Composable
+private fun MinimalHome(env: HomeEnv, ui: UiState, actions: Actions, connection: NestedScrollConnection, onSearch: () -> Unit) {
+    val context = LocalContext.current
+    val h24 = remember { android.text.format.DateFormat.is24HourFormat(context) }
+    val d = LocalDensity.current
+    fun fixed(v: Float) = with(d) { v.dp.toSp() }
+    val apps = env.data.pinnedOf(env.mode).mapNotNull { env.apps[it] }.take(8)
+    val why = if (env.dnd && env.mode.trigger == TriggerKind.DND) "Do Not Disturb" else env.mode.name
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val height = maxHeight
+        Column(Modifier.fillMaxSize().nestedScroll(connection).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().height(height).padding(horizontal = 30.dp)) {
+                Spacer(Modifier.height(36.dp))
+                Text(
+                    env.now.format(java.time.format.DateTimeFormatter.ofPattern(if (h24) "H:mm" else "h:mm")),
+                    style = Type.body.copy(fontSize = fixed(92f), lineHeight = fixed(96f), fontWeight = FontWeight.ExtraLight, letterSpacing = fixed(-3f)),
+                )
+                Text(
+                    env.now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d")),
+                    style = Type.body.copy(fontSize = 16.sp, color = Ink.Muted),
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    LineIcon(Glyph.quiet, size = 14.dp, color = Ink.Faint, stroke = 1.8f)
+                    Text(why, style = Type.tiny.copy(color = Ink.Faint))
+                }
+                Spacer(Modifier.weight(1f))
+                if (apps.isEmpty()) {
+                    Text("Pin apps on your home screen and their names show here.", style = Type.small)
+                }
+                apps.forEachIndexed { i, app -> MinimalApp(app, env, i, ui, actions) }
+                Spacer(Modifier.height(22.dp))
+                Row(
+                    Modifier.semantics { contentDescription = "Search" }.tap(label = "Search", onClick = onSearch).padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LineIcon(Glyph.search, size = 16.dp, color = Ink.Muted, stroke = 1.9f)
+                    Text("Search", style = Type.body.copy(color = Ink.Muted))
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinimalApp(app: dev.bags156.launcher.data.AppEntry, env: HomeEnv, index: Int, ui: UiState, actions: Actions) {
+    val label = env.label(app)
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(240L + index * 55L)
+        appear.animateTo(1f, Motion.spatialSlow())
+    }
+    Text(
+        label,
+        style = Type.body.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Light),
+        maxLines = 1,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = appear.value; translationY = (1f - appear.value) * 14.dp.toPx() }
+            .semantics { contentDescription = label }
+            .tap(onLongClick = { ui.sheet = Sheet.AppMenu(app.key) }, label = label) { actions.launch(app, null) }
+            .padding(vertical = 8.dp),
+    )
 }

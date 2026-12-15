@@ -25,18 +25,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.bags156.launcher.data.AppEntry
-import dev.bags156.launcher.data.AppsDisplay
 import dev.bags156.launcher.data.BackgroundKind
 import dev.bags156.launcher.data.Block
 import dev.bags156.launcher.data.Background
 import dev.bags156.launcher.system.Backgrounds
-import dev.bags156.launcher.data.BlockSize
 import dev.bags156.launcher.data.BlockType
 import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.data.Profile
 import dev.bags156.launcher.data.newId
 import dev.bags156.launcher.search.SearchFilter
 import dev.bags156.launcher.system.Bluetooth
+import dev.bags156.launcher.system.Dnd
 import dev.bags156.launcher.system.Media
 import dev.bags156.launcher.ui.Actions
 import dev.bags156.launcher.ui.LauncherRoot
@@ -95,8 +94,8 @@ class MainActivity : ComponentActivity() {
         // Window: wallpaper shows through only when a mode asks for it; the status bar follows Look.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(app.store.state, Bluetooth.connected) { data, bt ->
-                    val mode = ModeResolver.resolve(data, LocalDateTime.now(), bt)
+                combine(app.store.state, Bluetooth.connected, Dnd.since) { data, bt, dnd ->
+                    val mode = ModeResolver.resolve(data, LocalDateTime.now(), bt, dnd)
                     Pair(data.backgroundOf(mode).kind == BackgroundKind.WALLPAPER, data.settings.showStatusBar)
                 }.distinctUntilChanged().collect { (wallpaper, statusBar) ->
                     window.setBackgroundDrawable(ColorDrawable(if (wallpaper) Color.TRANSPARENT else Color.BLACK))
@@ -150,6 +149,8 @@ class MainActivity : ComponentActivity() {
         app.apps.scheduleRefresh()
         Bluetooth.start(this)
         Media.start(this)
+        Dnd.refresh(this)
+        if (app.store.data.frequent.isEmpty()) app.refreshFrequentRow()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -217,7 +218,7 @@ class MainActivity : ComponentActivity() {
         val density = resources.displayMetrics.density
         val height = ((info?.minHeight ?: 300) / density).toInt().coerceIn(110, 360)
         val data = app.store.data
-        val mode = ModeResolver.resolve(data, LocalDateTime.now(), Bluetooth.connected.value)
+        val mode = ModeResolver.resolve(data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value)
         app.store.updateMode(mode.id) { it.copy(blocks = it.blocks + Block(id = newId(), type = BlockType.WIDGET, widgetId = id, heightDp = height)) }
         pendingWidgetId = -1
         ui.toast("Widget added. Long-press it to move it.")
@@ -258,26 +259,28 @@ object Demo {
     fun apply(activity: MainActivity, app: LauncherApp, ui: UiState, intent: Intent) {
         val apps = app.apps.apps.value
         fun key(vararg pkgs: String) = pkgs.firstNotNullOfOrNull { p -> apps.firstOrNull { it.pkg == p }?.key }
-        val dock = listOfNotNull(
+        val first4 = listOfNotNull(
             key("com.google.android.dialer", "com.android.dialer"),
             key("com.google.android.apps.messaging", "com.android.messaging"),
             key("com.android.chrome"),
             key("com.android.camera2", "com.google.android.GoogleCamera"),
         )
-        val folder = apps.take(6).map { it.key }
+        // Two rows of pinned apps, and a few others used often enough to fill the most-used row.
+        val others = apps.map { it.key }.filterNot { it in first4 }
+        val dock = first4 + others.take(8 - first4.size)
+        val used = others.drop(8 - first4.size).take(6)
         app.store.update { d ->
             val first = d.modes.first()
             val blocks = listOf(
                 Block(id = newId(), type = BlockType.CLOCK),
                 Block(id = newId(), type = BlockType.NOTE, title = "Today", text = "- [x] Coffee beans\n- [ ] Review Part 1 notes\n- [ ] Return library book"),
-                Block(id = newId(), type = BlockType.APPS, title = "Tools", apps = folder, display = AppsDisplay.FOLDER, size = BlockSize.HALF),
-                Block(id = newId(), type = BlockType.APPS, title = "Media", apps = apps.drop(6).take(4).map { it.key }, display = AppsDisplay.FOLDER, size = BlockSize.HALF),
-                Block(id = newId(), type = BlockType.FREQUENT, title = "Frequent"),
             )
             d.copy(
                 settings = d.settings.copy(onboarded = true, name = "Will"),
                 modes = listOf(first.copy(blocks = blocks, dock = dock)) + d.modes.drop(1).map { if (it.id == "study") it.copy(enabled = true) else it },
-                usage = apps.drop(2).take(5).mapIndexed { i, a -> a.key to (20 - i * 3) }.toMap(),
+                usage = used.mapIndexed { i, k -> k to (30 - i * 4) }.toMap() + (dock.firstOrNull()?.let { mapOf(it to 50) } ?: emptyMap()),
+                frequent = emptyList(),
+                manualMode = "",
                 dockSeeded = true,
             )
         }

@@ -4,10 +4,18 @@ import android.app.Application
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
+import java.time.LocalDateTime
 import dev.bags156.launcher.data.AppRepository
 import dev.bags156.launcher.data.Store
+import dev.bags156.launcher.data.FrequentRow
+import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.system.Bluetooth
+import dev.bags156.launcher.system.Dnd
 import dev.bags156.launcher.system.Media
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +44,22 @@ class LauncherApp : Application() {
         widgetHost = AppWidgetHost(this, WIDGET_HOST_ID)
         Bluetooth.start(this)
         Media.start(this)
+        Dnd.start(this)
+        // The most-used row only changes while the screen is off, so apps never shift under your thumb.
+        ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = refreshFrequentRow()
+        }, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    fun refreshFrequentRow() {
+        val installed = apps.apps.value.map { it.key }.toSet()
+        if (installed.isEmpty()) return
+        store.update { d ->
+            val mode = ModeResolver.resolve(d, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value)
+            val ranking = FrequentRow.ranking(d, d.pinnedOf(mode).toSet(), installed)
+            val row = FrequentRow.update(d.frequent, ranking, d.settings.columns)
+            if (row == d.frequent) d else d.copy(frequent = row)
+        }
     }
 
     companion object {

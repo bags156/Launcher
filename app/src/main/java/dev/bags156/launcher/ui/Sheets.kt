@@ -233,15 +233,19 @@ private fun AppMenuSheet(app: AppEntry, sheet: Sheet.AppMenu, data: LauncherData
         }
         Spacer(Modifier.height(14.dp))
     }
-    val inDock = app.key in mode.dock
+    val owner = data.pinnedOwner(mode)
+    val inDock = app.key in owner.dock
+    val limit = data.pinnedLimit()
     val rows = buildList<Triple<String, String, () -> Unit>> {
         if (sheet.blockId != null) add(Triple(Glyph.minus, "Remove from this block") {
             actions.store.updateBlock(mode.id, sheet.blockId) { b -> b.copy(apps = b.apps - app.key) }
             ui.sheet = null
         })
-        add(Triple(if (inDock) Glyph.minus else Glyph.plus, if (inDock) "Remove from dock" else "Add to dock") {
-            actions.store.updateMode(mode.id) { m ->
-                m.copy(dock = if (inDock) m.dock - app.key else (m.dock + app.key).distinct().takeLast(5))
+        add(Triple(if (inDock) Glyph.minus else Glyph.plus, if (inDock) "Unpin from home" else "Pin to home") {
+            if (!inDock && owner.dock.size >= limit) {
+                ui.toast("Your pinned rows are full. Unpin an app or add a row in Settings.")
+            } else {
+                actions.store.updateMode(owner.id) { m -> m.copy(dock = if (inDock) m.dock - app.key else (m.dock + app.key).distinct()) }
             }
             ui.sheet = null
         })
@@ -414,7 +418,7 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
     val single = purpose is PickPurpose.GestureApp
     val initial: List<String> = when (purpose) {
         is PickPurpose.BlockApps -> mode.blocks.firstOrNull { it.id == purpose.blockId }?.apps.orEmpty()
-        PickPurpose.Dock -> mode.dock
+        PickPurpose.Dock -> data.pinnedOf(mode)
         is PickPurpose.FocusApps -> data.mode(purpose.modeId)?.focusApps.orEmpty()
         is PickPurpose.GestureApp -> emptyList()
     }
@@ -422,11 +426,15 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
     var query by remember { mutableStateOf("") }
     val title = when (purpose) {
         is PickPurpose.BlockApps -> "Choose apps"
-        PickPurpose.Dock -> "Dock"
+        PickPurpose.Dock -> "Pinned apps"
         is PickPurpose.FocusApps -> "Apps for ${data.mode(purpose.modeId)?.name ?: "this mode"}"
         is PickPurpose.GestureApp -> "Open which app?"
     }
-    SheetTitle(title, if (single) null else "Tap in the order you want them.")
+    SheetTitle(title, when {
+        single -> null
+        purpose == PickPurpose.Dock -> "Tap in the order you want them. Up to ${data.pinnedLimit()}."
+        else -> "Tap in the order you want them."
+    })
     TextInput(query, { query = it }, "Search", capitalize = false)
     Spacer(Modifier.height(12.dp))
     val list = apps.filter { query.isBlank() || Fuzzy.score(query, data.labelOf(it.key, it.label)) > 0 }
@@ -465,7 +473,7 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
             val picked = chosen.toList()
             when (purpose) {
                 is PickPurpose.BlockApps -> actions.store.updateBlock(mode.id, purpose.blockId) { it.copy(apps = picked) }
-                PickPurpose.Dock -> actions.store.updateMode(mode.id) { it.copy(dock = picked.take(5)) }
+                PickPurpose.Dock -> actions.store.updateMode(data.pinnedOwner(mode).id) { it.copy(dock = picked.take(data.pinnedLimit())) }
                 is PickPurpose.FocusApps -> actions.store.updateMode(purpose.modeId) { it.copy(focusApps = picked) }
                 is PickPurpose.GestureApp -> Unit
             }

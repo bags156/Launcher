@@ -255,8 +255,22 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
         Text("Modes can have their own background: Modes › pick one › Background.", style = Type.tiny, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
 
         Spacer(Modifier.height(22.dp))
-        SectionLabel("App drawer")
-        SettingRow("Columns", "${s.columns} across") {
+        SectionLabel("Home apps")
+        SettingRow("Pinned rows", "Up to ${s.pinnedRows * s.columns} apps you choose") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StepButton(Glyph.minus, "Fewer rows") { actions.store.updateSettings { it.copy(pinnedRows = (it.pinnedRows - 1).coerceAtLeast(1)) } }
+                Text("${s.pinnedRows}", style = Type.body)
+                StepButton(Glyph.plus, "More rows") { actions.store.updateSettings { it.copy(pinnedRows = (it.pinnedRows + 1).coerceAtMost(3)) } }
+            }
+        }
+        SettingRow("Most-used row", "Your top apps under the pinned ones. Changes only while the screen is off.") {
+            Toggle(s.frequentRow, { v -> actions.store.updateSettings { it.copy(frequentRow = v) } }, "Most-used row")
+        }
+        SettingRow("Choose pinned apps", null, Glyph.apps, onClick = { actions.ui.sheet = Sheet.PickApps(PickPurpose.Dock) })
+
+        Spacer(Modifier.height(22.dp))
+        SectionLabel("Apps")
+        SettingRow("Columns", "${s.columns} across, on home and in the drawer") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StepButton(Glyph.minus, "Fewer columns") { actions.store.updateSettings { it.copy(columns = (it.columns - 1).coerceAtLeast(3)) } }
                 Text("${s.columns}", style = Type.body)
@@ -365,14 +379,25 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
         if (isDefault) {
             Text("This is your main mode. It shows whenever no other mode is on.", style = Type.small)
         } else {
-            Segmented(
-                listOf(TriggerKind.MANUAL to "When I pick it", TriggerKind.TIME to "On a schedule", TriggerKind.BLUETOOTH to "In the car"),
-                m.trigger,
-                { t -> update { it.copy(trigger = t) } },
-            )
+            listOf(
+                Triple(TriggerKind.MANUAL, "When I pick it", Glyph.hand),
+                Triple(TriggerKind.TIME, "On a schedule", Glyph.clock),
+                Triple(TriggerKind.BLUETOOTH, "In the car", Glyph.car),
+                Triple(TriggerKind.DND, "With Do Not Disturb", Glyph.quiet),
+            ).forEach { (kind, label, icon) ->
+                val selected = m.trigger == kind
+                SettingRow(label, null, icon, onClick = { update { it.copy(trigger = kind) } }) {
+                    if (selected) LineIcon(Glyph.check, size = 18.dp, color = LocalAccent.current, stroke = 2.2f)
+                }
+            }
             Spacer(Modifier.height(14.dp))
             when (m.trigger) {
                 TriggerKind.MANUAL -> Text("Pick it from the mode button at the top of your home screen.", style = Type.small)
+                TriggerKind.DND -> Text(
+                    "Turns on the moment Do Not Disturb does, including Bedtime when it uses Do Not Disturb, and off with it. " +
+                        "It wins over other modes unless you pick one by hand after turning Do Not Disturb on.",
+                    style = Type.small.copy(lineHeight = 19.sp),
+                )
                 TriggerKind.TIME -> {
                     val names = listOf("M", "T", "W", "T", "F", "S", "S")
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -410,6 +435,15 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
                     }
                 }
             }
+        }
+
+        Spacer(Modifier.height(22.dp))
+        SectionLabel("Look")
+        SettingRow("Minimal", "A thin clock and your pinned apps as names. No widgets, badges or most-used row.") {
+            Toggle(m.minimal, { v -> update { it.copy(minimal = v) } }, "Minimal")
+        }
+        if (m.minimal && m.dock.isEmpty() && !isDefault) {
+            Text("Shows the apps pinned in ${data.modes.first().name}.", style = Type.tiny, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
         }
 
         Spacer(Modifier.height(22.dp))
@@ -830,7 +864,7 @@ private fun Onboarding(data: LauncherData, ui: UiState, actions: Actions) {
                             Text(if (isHome) "You're all set." else "Make it your home.", style = Type.heading)
                             Spacer(Modifier.height(10.dp))
                             Text(
-                                if (isHome) "Long-press anywhere to arrange blocks. Your dock and favorites fill in as you use your phone."
+                                if (isHome) "Long-press anywhere to arrange. Pin apps to the rows at the bottom; the most-used row fills in as you use your phone."
                                 else "Set Launcher as your home app so the Home gesture brings you here. You can switch back any time.",
                                 style = Type.body.copy(color = Ink.Muted, lineHeight = 22.sp),
                             )
