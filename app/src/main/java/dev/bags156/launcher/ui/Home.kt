@@ -22,6 +22,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -325,6 +326,26 @@ private fun HomeScreen(
         }
     }
 
+    // Dragging on the dock or the header always moves the drawer, even when the blocks can scroll.
+    val dragOpen = Modifier.pointerInput(upOpens, downOpens, distance, ui.editing) {
+        if (ui.editing || (!upOpens && !downOpens)) return@pointerInput
+        detectVerticalDragGestures(
+            onDragEnd = {
+                val p = drawer.value
+                if (p > 0f && p < 1f) {
+                    if (p > 0.3f) { Haptics.confirm(view); scope.launch { drawer.animateTo(1f, Motion.spatial()) } } else onClose()
+                }
+            },
+            onDragCancel = { if (drawer.value < 1f) onClose() },
+        ) { change, dy ->
+            val delta = if (upOpens) -dy else dy
+            if (delta > 0 || drawer.value > 0f) {
+                change.consume()
+                scope.launch { drawer.snapTo((drawer.value + delta / distance).coerceIn(0f, 1f)) }
+            }
+        }
+    }
+
     val showBar = data.settings.showStatusBar
     Column(
         Modifier
@@ -356,7 +377,7 @@ private fun HomeScreen(
             .then(if (showBar) Modifier.statusBarsPadding() else Modifier.padding(top = 28.dp))
             .navigationBarsPadding()
     ) {
-        Header(env, ui)
+        Box(dragOpen) { Header(env, ui) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(
                 Modifier
@@ -428,7 +449,7 @@ private fun HomeScreen(
             enter = slideInVertically(Motion.spatial()) { it } + fadeIn(Motion.effects()),
             exit = slideOutVertically(Motion.spatial()) { it } + fadeOut(Motion.effects()),
         ) { EditBar(ui) }
-        AnimatedVisibility(visible = !ui.editing, enter = fadeIn(Motion.effects()), exit = fadeOut(Motion.effects())) {
+        AnimatedVisibility(visible = !ui.editing, enter = fadeIn(Motion.effects()), exit = fadeOut(Motion.effects()), modifier = dragOpen) {
             Dock(env, ui, actions)
         }
     }
