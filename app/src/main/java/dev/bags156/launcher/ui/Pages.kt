@@ -323,7 +323,11 @@ private fun ModesPage(data: LauncherData, current: Mode, ui: UiState, actions: A
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(accent).padding(horizontal = 7.dp, vertical = 2.dp))
                     }
                     Text(if (i == 0) "When no other mode is on" else ModeResolver.describe(m), style = Type.tiny.copy(color = Ink.Text2))
-                    Text("${m.blocks.size} blocks" + if (m.focusApps.isNotEmpty()) " · ${m.focusApps.size} apps only" else "", style = Type.tiny)
+                    Text(
+                        (if (m.minimal) "Minimal" else if (m.blocks.size == 1) "1 block" else "${m.blocks.size} blocks") +
+                            if (m.focusApps.isNotEmpty()) " · ${m.focusApps.size} apps only" else "",
+                        style = Type.tiny,
+                    )
                 }
                 if (i > 0) Toggle(m.enabled, { v -> actions.store.updateMode(m.id) { it.copy(enabled = v) } }, "${m.name} mode")
             }
