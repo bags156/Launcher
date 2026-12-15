@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -50,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -69,7 +71,10 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -272,9 +277,9 @@ fun Drawer(
                     Chip(f.label, ui.filter == f) { Haptics.tick(view); ui.filter = f }
                 }
             }
-            SearchResultsList(results, data, dots, ui, actions, closeConnection)
+            SearchResultsList(results, data, apps, dots, ui, actions, closeConnection)
         } else {
-            AllApps(visible, data, mode, dots, allowed != null, ui, actions, closeConnection)
+            AllApps(visible, data, mode, dots, allowed != null, ui, actions, closeConnection) { progress.value }
         }
     }
 }
@@ -295,6 +300,7 @@ private fun AllApps(
     ui: UiState,
     actions: Actions,
     connection: NestedScrollConnection,
+    progress: () -> Float,
 ) {
     val settings = data.settings
     val grid = rememberLazyGridState()
@@ -362,7 +368,7 @@ private fun AllApps(
                 item(span = { GridItemSpan(maxLineSpan) }, key = "freqLabel") { SectionLabel("Frequent") }
                 frequent.forEach { app ->
                     item(key = "f_" + app.key) {
-                        DrawerIcon(app, data, dots, ui, actions)
+                        DrawerIcon(app, data, dots, ui, actions, progress, Modifier.animateItem())
                     }
                 }
             }
@@ -371,7 +377,7 @@ private fun AllApps(
                     Text(section.label, style = Type.label.copy(color = Ink.Ghost), modifier = Modifier.padding(start = 10.dp, top = 6.dp))
                 }
                 section.apps.forEach { app ->
-                    item(key = app.key) { DrawerIcon(app, data, dots, ui, actions) }
+                    item(key = app.key) { DrawerIcon(app, data, dots, ui, actions, progress, Modifier.animateItem()) }
                 }
             }
         }
@@ -440,9 +446,32 @@ private fun letterOf(label: String): String {
     return if (n in 'A'..'Z') n.toString() else "#"
 }
 
+/**
+ * One app in the drawer grid. As the drawer opens, icons lower on the screen travel a little
+ * further, so the grid settles in a soft cascade that tracks your thumb.
+ */
 @Composable
-private fun DrawerIcon(app: AppEntry, data: LauncherData, dots: Set<String>, ui: UiState, actions: Actions) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+private fun DrawerIcon(
+    app: AppEntry,
+    data: LauncherData,
+    dots: Set<String>,
+    ui: UiState,
+    actions: Actions,
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    var y by remember { mutableFloatStateOf(0f) }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .onPlaced { y = it.positionInRoot().y }
+            .graphicsLayer {
+                val p = progress()
+                translationY = (1f - p) * y * 0.14f
+                alpha = (p * 1.6f - 0.4f).coerceIn(0f, 1f)
+            },
+        contentAlignment = Alignment.TopCenter,
+    ) {
         AppIcon(
             app, data.labelOf(app.key, app.label), 52.dp, data.settings.iconStyle,
             showLabel = data.settings.showLabels,
@@ -458,6 +487,7 @@ private fun DrawerIcon(app: AppEntry, data: LauncherData, dots: Set<String>, ui:
 private fun SearchResultsList(
     r: SearchResults,
     data: LauncherData,
+    allApps: List<AppEntry>,
     dots: Set<String>,
     ui: UiState,
     actions: Actions,
@@ -475,7 +505,7 @@ private fun SearchResultsList(
         modifier = Modifier.fillMaxSize().nestedScroll(connection),
     ) {
         r.calc?.let { c ->
-            item(key = "calc") {
+            animated(key = "calc") {
                 ResultLabel("Calculator")
                 Card(border = accent.dim(), modifier = Modifier.fillMaxWidth().tap { copy(context, c.display, ui) }) {
                     Text(c.expression, style = Type.small)
@@ -487,7 +517,7 @@ private fun SearchResultsList(
         }
         r.conversion?.let { conv ->
             val highlightConv = !topUsed
-            item(key = "conv") {
+            animated(key = "conv") {
                 ResultLabel("Unit converter")
                 val (unit, value) = conv.headline
                 Card(border = if (highlightConv) accent.dim() else null, modifier = Modifier.fillMaxWidth().tap {
@@ -503,9 +533,9 @@ private fun SearchResultsList(
         }
         if (r.actions.isNotEmpty()) {
             val highlightAction = !topUsed
-            item(key = "actionsLabel") { ResultLabel("Quick actions") }
+            animated(key = "actionsLabel") { ResultLabel("Quick actions") }
             r.actions.forEachIndexed { i, a ->
-                item(key = "qa$i") {
+                animated(key = "qa$i") {
                     val (icon, text) = actionText(a)
                     ResultRow(icon, text, highlight = i == 0 && highlightAction) { actions.open(Providers.quickActionIntent(a)) }
                 }
@@ -514,8 +544,8 @@ private fun SearchResultsList(
         }
         if (r.apps.isNotEmpty()) {
             val hintEnter = !topUsed
-            item(key = "appsLabel") { ResultLabel("Apps") }
-            item(key = "apps") {
+            animated(key = "appsLabel") { ResultLabel("Apps") }
+            animated(key = "apps") {
                 val cols = data.settings.columns
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     r.apps.chunked(cols).take(3).forEach { row ->
@@ -539,15 +569,15 @@ private fun SearchResultsList(
             }
         }
         r.tags.forEach { (tag, tagged) ->
-            item(key = "tag_$tag") {
+            animated(key = "tag_$tag") {
                 ResultRow(Glyph.tag, "Tag: $tag · ${tagged.size} app${if (tagged.size == 1) "" else "s"}") { ui.query = tag }
             }
         }
         if (r.shortcuts.isNotEmpty()) {
-            item(key = "scLabel") { ResultLabel("Shortcuts") }
+            animated(key = "scLabel") { ResultLabel("Shortcuts") }
             r.shortcuts.forEach { s ->
-                item(key = "sc_" + s.id) {
-                    val app = actions.apps.apps.value.firstOrNull { it.pkg == s.pkg && it.userSerial == s.userSerial }
+                animated(key = "sc_" + s.id) {
+                    val app = allApps.firstOrNull { it.pkg == s.pkg && it.userSerial == s.userSerial }
                     ResultRow(Glyph.bolt, (app?.let { data.labelOf(it.key, it.label) + " › " } ?: "") + s.label) {
                         actions.apps.shortcutInfo(s.id)?.let { actions.launchShortcut(it) }
                     }
@@ -555,47 +585,50 @@ private fun SearchResultsList(
             }
         }
         if (r.contacts.isNotEmpty()) {
-            item(key = "pLabel") { ResultLabel("People") }
+            animated(key = "pLabel") { ResultLabel("People") }
             r.contacts.forEach { c ->
-                item(key = "p_${c.id}") { ContactRow(c, actions) }
+                animated(key = "p_${c.id}") { ContactRow(c, actions) }
             }
         }
         if (r.events.isNotEmpty()) {
-            item(key = "eLabel") { ResultLabel("Calendar") }
+            animated(key = "eLabel") { ResultLabel("Calendar") }
             r.events.forEach { e ->
-                item(key = "e_${e.id}_${e.begin}") {
+                animated(key = "e_${e.id}_${e.begin}") {
                     ResultRow(Glyph.calendar, e.title, Providers.whenText(e)) { actions.open(Providers.eventIntent(e)) }
                 }
             }
         }
         if (r.settings.isNotEmpty()) {
-            item(key = "sLabel") { ResultLabel("Settings") }
+            animated(key = "sLabel") { ResultLabel("Settings") }
             r.settings.forEach { s ->
-                item(key = "s_" + s.label) {
+                animated(key = "s_" + s.label) {
                     ResultRow(Glyph.gear, s.label) { actions.open(Intent(s.action), "That setting isn't available on this phone") }
                 }
             }
         }
         if (r.hiddenMatches.isNotEmpty()) {
-            item(key = "hLabel") { ResultLabel("Hidden apps") }
+            animated(key = "hLabel") { ResultLabel("Hidden apps") }
             r.hiddenMatches.forEach { app ->
-                item(key = "hid_" + app.key) {
+                animated(key = "hid_" + app.key) {
                     ResultRow(Glyph.eyeOff, data.labelOf(app.key, app.label), "Hidden from the drawer · tap to open") { actions.launch(app) }
                 }
             }
         }
         if (r.isEmpty && r.query.isNotEmpty()) {
-            item(key = "none") {
+            animated(key = "none") {
                 Text("Nothing on your phone matches “${r.query}”.", style = Type.small, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp))
             }
         }
         r.web.forEach { w ->
-            item(key = "web_" + w.label) {
+            animated(key = "web_" + w.label) {
                 ResultRow(Glyph.globe, "Search ${w.label} for “${w.query}”", subtle = true) { actions.open(Providers.webIntent(w.template, w.query)) }
             }
         }
     }
 }
+
+private fun LazyListScope.animated(key: Any, content: @Composable () -> Unit) =
+    item(key = key) { Box(Modifier.animateItem()) { content() } }
 
 private fun actionText(a: QuickAction): Pair<String, String> = when (a) {
     is QuickAction.Call -> Glyph.phone to "Call ${a.number}"

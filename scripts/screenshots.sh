@@ -22,6 +22,31 @@ shoot() {
 }
 
 demo() { adb shell am start -W -a dev.bags156.launcher.DEMO -n "$PKG/.MainActivity" "$@" > /dev/null; }
+# Search with a query that has spaces (adb shell splits arguments, so quote it for the device shell).
+search() { adb shell "am start -W -a dev.bags156.launcher.DEMO -n $PKG/.MainActivity --es screen search --es query '$1'" > /dev/null; }
+
+# Taps the centre of the first on-screen element whose text or description contains $1, ignoring case.
+tap_text() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > ui.xml
+  local point
+  point=$(python3 - "$1" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+needle = sys.argv[1].lower()
+try:
+    nodes = list(ET.parse("ui.xml").iter("node"))
+except ET.ParseError:
+    nodes = []
+def label(n): return ((n.get("text") or "") + " " + (n.get("content-desc") or "")).lower()
+exact = [n for n in nodes if needle == (n.get("text") or "").lower() or needle == (n.get("content-desc") or "").lower()]
+partial = [n for n in nodes if needle in label(n)]
+for node in (exact or partial)[:1]:
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    print((x1 + x2) // 2, (y1 + y2) // 2)
+PY
+)
+  if [ -n "$point" ]; then adb shell input tap $point; else echo "text not found: $1"; fi
+}
 
 # First run, before anything is set up.
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
@@ -41,16 +66,16 @@ shoot 04-drawer 4
 adb shell input keyevent KEYCODE_BACK
 sleep 1
 
-demo --es screen search --es query "135 f in c"
+search "135 f in c"
 shoot 05-search-convert 4
 adb shell input keyevent KEYCODE_HOME; sleep 1
-demo --es screen search --es query "6:30"
+search "6:30"
 shoot 06-search-alarm 4
 adb shell input keyevent KEYCODE_HOME; sleep 1
-demo --es screen search --es query "set"
+search "set"
 shoot 07-search-apps 4
 adb shell input keyevent KEYCODE_HOME; sleep 1
-demo --es screen search --es query "1240*0.22"
+search "1240*0.22"
 shoot 08-search-calc 4
 adb shell input keyevent KEYCODE_HOME; sleep 1
 
@@ -67,10 +92,39 @@ shoot 13-settings 4
 demo --es screen onboarding
 shoot 14-onboarding 4
 
-# Long-press an empty spot: edit mode, as a person would get there.
+# Real gestures on the real home screen.
+SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+W=${SIZE%x*}; H=${SIZE#*x}
 demo --es screen home
 sleep 3
-adb shell input swipe 540 1500 541 1501 900
-shoot 15-longpress-edit 2
+adb shell input keyevent KEYCODE_HOME; sleep 2
+# Swipe up from the empty middle: the drawer should open.
+adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 30 / 100)) 250
+shoot 15-swipe-up-drawer 3
+# Pull down at the top of the list: it should close.
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell input swipe $((W / 2)) $((H * 35 / 100)) $((W / 2)) $((H * 85 / 100)) 300
+shoot 16-pulled-closed 3
+# Long-press an empty spot: edit mode.
+adb shell input swipe $((W / 2)) $((H * 79 / 100)) $((W / 2 + 1)) $((H * 79 / 100 + 1)) 900
+shoot 17-longpress-edit 2
+# Add a widget the way a person would: Add block, Android widget, pick one, allow it.
+tap_text "Add block"
+shoot 18-add-block 2
+tap_text "Android widget"
+shoot 19-widget-picker 4
+tap_text "Analog clock" || true
+sleep 2
+shoot 20-bind-dialog 2
+tap_text "Create" || true
+tap_text "Allow" || true
+shoot 21-widget-added 4
+tap_text "Done"
+shoot 22-home-with-widget 3
+# The mode menu from the chip at the top.
+tap_text "Everyday"
+shoot 23-mode-menu 3
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout.txt" 2>&1 || true
 
 adb logcat -d -t 400 | grep -E "AndroidRuntime|FATAL|launcher" > "$OUT/logcat.txt" || true
