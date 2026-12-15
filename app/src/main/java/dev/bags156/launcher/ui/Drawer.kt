@@ -111,7 +111,7 @@ import kotlin.math.abs
  */
 @Composable
 fun Drawer(
-    progress: Animatable<Float, AnimationVector1D>,
+    progress: DrawerProgress,
     distance: Float,
     data: LauncherData,
     mode: Mode,
@@ -132,13 +132,13 @@ fun Drawer(
     val accent = LocalAccent.current
 
     // Keyboard up as soon as the drawer settles open, for type-to-launch.
-    val settled = progress.value >= 0.999f && !progress.isRunning
+    val settled = progress.value >= 0.999f && !progress.isAnimating
     LaunchedEffect(settled) {
         if (settled && settings.keyboardOnOpen) {
             runCatching { focus.requestFocus() }
             keyboard?.show()
         }
-        if (!settled && progress.targetValue < 0.5f) {
+        if (!settled && progress.target < 0.5f) {
             focusManager.clearFocus()
             keyboard?.hide()
         }
@@ -169,7 +169,7 @@ fun Drawer(
                 if (source == NestedScrollSource.UserInput && progress.value < 1f && available.y < 0) {
                     val before = progress.value
                     val next = (before - available.y / distance).coerceIn(0f, 1f)
-                    scope.launch { progress.snapTo(next) }
+                    progress.snap(next)
                     return Offset(0f, (before - next) * distance)
                 }
                 return Offset.Zero
@@ -177,9 +177,10 @@ fun Drawer(
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && available.y > 0) {
-                    val next = (progress.value - available.y / distance).coerceIn(0f, 1f)
-                    scope.launch { progress.snapTo(next) }
-                    if (progress.value > 0.9f && next <= 0.9f) {
+                    val before = progress.value
+                    val next = (before - available.y / distance).coerceIn(0f, 1f)
+                    progress.snap(next)
+                    if (before > 0.9f && next <= 0.9f) {
                         focusManager.clearFocus()
                         keyboard?.hide()
                     }
@@ -192,7 +193,7 @@ fun Drawer(
                 val p = progress.value
                 if (p < 1f && p > 0f) {
                     val open = if (abs(available.y) > 1200f) available.y < 0 else p > 0.7f
-                    if (open) progress.animateTo(1f, Motion.spatial(), initialVelocity = -available.y / distance)
+                    if (open) progress.animateTo(1f, -available.y / distance)
                     else { onClose(); }
                     return available
                 }

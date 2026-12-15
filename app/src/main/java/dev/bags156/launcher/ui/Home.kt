@@ -129,13 +129,12 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
         BoxWithConstraints(Modifier.fillMaxSize().background(if (background.kind == BackgroundKind.WALLPAPER) Color.Transparent else Ink.Black)) {
             val density = LocalDensity.current
             val distance = with(density) { (maxHeight * 0.42f).toPx() }
-            val drawer = remember { Animatable(0f) }
             val scope = rememberCoroutineScope()
+            val drawer = remember { DrawerProgress(scope) }
             val p = drawer.value
 
-            fun openDrawer() = scope.launch { drawer.animateTo(1f, Motion.spatial()) }
-            fun closeDrawer() = scope.launch {
-                drawer.animateTo(0f, Motion.spatial())
+            fun openDrawer() = drawer.animateTo(1f)
+            fun closeDrawer() = drawer.animateTo(0f) {
                 ui.query = ""
                 ui.filter = dev.bags156.launcher.search.SearchFilter.ALL
                 ui.showAllApps = false
@@ -190,10 +189,10 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
                 }
                 PredictiveBackHandler(enabled = p > 0.5f && ui.sheet == null && ui.page == Page.HOME) { events ->
                     try {
-                        events.collect { e -> drawer.snapTo(1f - e.progress * 0.35f) }
+                        events.collect { e -> drawer.snap(1f - e.progress * 0.35f) }
                         closeDrawer()
                     } catch (e: CancellationException) {
-                        drawer.animateTo(1f, Motion.spatial())
+                        drawer.animateTo(1f)
                         throw e
                     }
                 }
@@ -232,7 +231,7 @@ private fun HomeScreen(
     env: HomeEnv,
     ui: UiState,
     actions: Actions,
-    drawer: Animatable<Float, AnimationVector1D>,
+    drawer: DrawerProgress,
     distance: Float,
     onOpen: () -> Unit,
     onClose: () -> Unit,
@@ -258,8 +257,7 @@ private fun HomeScreen(
                 if (p > 0f) {
                     // Dragging back toward closed while the drawer is part-way open.
                     val delta = if (upOpens) -available.y else available.y
-                    val next = (p + delta / distance).coerceIn(0f, 1f)
-                    scope.launch { drawer.snapTo(next) }
+                    drawer.snap(p + delta / distance)
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
@@ -269,8 +267,7 @@ private fun HomeScreen(
                 if (ui.editing || source != NestedScrollSource.UserInput || available.y == 0f) return Offset.Zero
                 val opening = (upOpens && available.y < 0) || (downOpens && available.y > 0)
                 if (opening) {
-                    val next = (drawer.value + abs(available.y) / distance).coerceIn(0f, 1f)
-                    scope.launch { drawer.snapTo(next) }
+                    drawer.dragBy(abs(available.y) / distance)
                     return Offset(0f, available.y)
                 }
                 // The other direction triggers its own gesture once it passes a threshold.
@@ -292,7 +289,7 @@ private fun HomeScreen(
                     val open = if (abs(available.y) > 900f) towardOpen > 0 else p > 0.3f
                     if (open) {
                         Haptics.confirm(view)
-                        drawer.animateTo(1f, Motion.spatial(), initialVelocity = towardOpen / distance)
+                        drawer.animateTo(1f, towardOpen / distance)
                     } else onClose()
                     return available
                 }
@@ -333,7 +330,7 @@ private fun HomeScreen(
             onDragEnd = {
                 val p = drawer.value
                 if (p > 0f && p < 1f) {
-                    if (p > 0.3f) { Haptics.confirm(view); scope.launch { drawer.animateTo(1f, Motion.spatial()) } } else onClose()
+                    if (p > 0.3f) { Haptics.confirm(view); drawer.animateTo(1f) } else onClose()
                 }
             },
             onDragCancel = { if (drawer.value < 1f) onClose() },
@@ -341,7 +338,7 @@ private fun HomeScreen(
             val delta = if (upOpens) -dy else dy
             if (delta > 0 || drawer.value > 0f) {
                 change.consume()
-                scope.launch { drawer.snapTo((drawer.value + delta / distance).coerceIn(0f, 1f)) }
+                drawer.dragBy(delta / distance)
             }
         }
     }
