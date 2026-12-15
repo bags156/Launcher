@@ -132,7 +132,8 @@ fun Drawer(
     val accent = LocalAccent.current
 
     // Keyboard up as soon as the drawer settles open, for type-to-launch.
-    val settled = progress.value >= 0.999f && !progress.isAnimating
+    // Only state reads here, so this recomposes the moment the spring lands.
+    val settled = progress.value >= 0.999f && progress.target >= 1f
     LaunchedEffect(settled) {
         if (settled && settings.keyboardOnOpen) {
             runCatching { focus.requestFocus() }

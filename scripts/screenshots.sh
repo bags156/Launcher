@@ -104,10 +104,12 @@ adb shell input keyevent KEYCODE_HOME; sleep 2
 # Swipe up from the empty middle: the drawer should open.
 adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 30 / 100)) 250
 shoot 15-swipe-up-drawer 3
-# Pull down at the top of the list: it should close.
+# Pull down at the top of the list: it should close (Back first only hides the keyboard).
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell input swipe $((W / 2)) $((H * 35 / 100)) $((W / 2)) $((H * 85 / 100)) 300
 shoot 16-pulled-closed 3
+adb shell cmd statusbar collapse || true
+sleep 1
 # Long-press an empty spot: edit mode.
 adb shell input swipe $((W / 2)) $((H * 79 / 100)) $((W / 2 + 1)) $((H * 79 / 100 + 1)) 900
 shoot 17-longpress-edit 2
