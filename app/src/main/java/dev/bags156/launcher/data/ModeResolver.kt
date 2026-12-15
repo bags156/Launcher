@@ -1,0 +1,64 @@
+package dev.bags156.launcher.data
+
+import java.time.LocalDateTime
+
+/**
+ * Picks the mode to show: a mode chosen by hand wins, then a Bluetooth mode whose device is
+ * connected, then the first time-based mode whose window contains now, then the first mode.
+ */
+object ModeResolver {
+    fun resolve(data: LauncherData, now: LocalDateTime, connectedBt: Set<String>): Mode {
+        val modes = data.modes
+        if (modes.isEmpty()) return Mode(id = "everyday", name = "Everyday")
+        if (data.manualMode.isNotEmpty()) modes.firstOrNull { it.id == data.manualMode }?.let { return it }
+        modes.drop(1).firstOrNull {
+            it.enabled && it.trigger == TriggerKind.BLUETOOTH && it.btAddress.isNotEmpty() &&
+                connectedBt.any { a -> a.equals(it.btAddress, ignoreCase = true) }
+        }?.let { return it }
+        modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.TIME && inWindow(it, now) }?.let { return it }
+        return modes.first()
+    }
+
+    /** Whether [now] falls in the mode's daily window. Windows may cross midnight (23:00 to 6:00). */
+    fun inWindow(mode: Mode, now: LocalDateTime): Boolean {
+        val minute = now.hour * 60 + now.minute
+        val today = now.dayOfWeek.value - 1 // Monday = 0
+        val yesterday = (today + 6) % 7
+        fun on(day: Int) = mode.days and (1 shl day) != 0
+        val start = mode.startMin
+        val end = mode.endMin
+        return when {
+            start == end -> on(today)
+            start < end -> on(today) && minute >= start && minute < end
+            else -> (on(today) && minute >= start) || (on(yesterday) && minute < end)
+        }
+    }
+
+    fun describe(mode: Mode): String = when (mode.trigger) {
+        TriggerKind.MANUAL -> "When you pick it"
+        TriggerKind.BLUETOOTH -> if (mode.btName.isNotBlank()) "When ${mode.btName} connects" else "When your car connects"
+        TriggerKind.TIME -> "${days(mode.days)}, ${clock(mode.startMin)} to ${clock(mode.endMin)}"
+    }
+
+    fun days(mask: Int): String {
+        val names = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        return when (mask and 0b1111111) {
+            0b1111111 -> "Every day"
+            0b0011111 -> "Weekdays"
+            0b1100000 -> "Weekends"
+            0 -> "Never"
+            else -> names.filterIndexed { i, _ -> mask and (1 shl i) != 0 }.joinToString(", ")
+        }
+    }
+
+    fun clock(minuteOfDay: Int): String {
+        val h = minuteOfDay / 60
+        val m = minuteOfDay % 60
+        val h12 = when {
+            h == 0 -> 12
+            h > 12 -> h - 12
+            else -> h
+        }
+        return if (m == 0) "$h12 ${if (h < 12) "AM" else "PM"}" else "%d:%02d %s".format(h12, m, if (h < 12) "AM" else "PM")
+    }
+}

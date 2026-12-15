@@ -1,0 +1,114 @@
+name: Obtainium release
+
+# Publishes a GitHub Release with a signed APK whenever version.txt on main names a version that
+# hasn't been released yet. To release: raise version.txt (e.g. 0.2.0), add docs/releases/v0.2.0.md,
+# and merge to main.
+#
+# Every build is signed with the public key in signing/, so a release installs over the previous
+# one and Obtainium can update in place. No secrets are needed.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - version.txt
+      - docs/releases/**
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: launcher-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Read the version
+        id: version
+        run: |
+          VERSION="$(tr -d ' \n\r' < version.txt)"
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}$'; then
+            echo "::error::version.txt must look like 1.2.3, got '$VERSION'"
+            exit 1
+          fi
+          IFS=. read -r MA MI PA <<< "$VERSION"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "CODE=$((10#$MA * 10000 + 10#$MI * 100 + 10#$PA))" >> "$GITHUB_ENV"
+          echo "TAG=v$VERSION" >> "$GITHUB_ENV"
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "v$VERSION is already released; nothing to do."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v5
+        if: steps.version.outputs.publish == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v5
+        if: steps.version.outputs.publish == 'true'
+
+      - name: Install Android SDK packages
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;35.0.0" "platform-tools" > /dev/null
+
+      - name: Unit tests and signed release build
+        if: steps.version.outputs.publish == 'true'
+        run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+
+      - name: Check signer, version and update compatibility
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/launcher.apk
+          SIGNER=$("$BT/apksigner" verify --print-certs dist/launcher.apk | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}')
+          PINNED=$(tr -d ' \n\r' < signing-certificate.sha256)
+          if [ "$SIGNER" != "$PINNED" ]; then echo "::error::APK signed by $SIGNER, expected the pinned public key $PINNED"; exit 1; fi
+          BADGING=$("$BT/aapt2" dump badging dist/launcher.apk | head -1)
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "name='dev.bags156.launcher'" || { echo "::error::Wrong package"; exit 1; }
+          echo "$BADGING" | grep -q "versionCode='$CODE'" || { echo "::error::versionCode isn't $CODE"; exit 1; }
+          echo "$BADGING" | grep -q "versionName='$VERSION'" || { echo "::error::versionName isn't $VERSION"; exit 1; }
+          PREV=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // empty')
+          if [ -n "$PREV" ]; then
+            mkdir -p prev && gh release download "$PREV" --pattern release-info.json --dir prev || true
+            if [ -f prev/release-info.json ]; then
+              PREV_CODE=$(python3 -c 'import json;print(json.load(open("prev/release-info.json"))["versionCode"])')
+              PREV_SIGNER=$(python3 -c 'import json;print(json.load(open("prev/release-info.json"))["signer"])')
+              [ "$CODE" -gt "$PREV_CODE" ] || { echo "::error::versionCode $CODE must be higher than $PREV_CODE"; exit 1; }
+              [ "$PREV_SIGNER" = "$SIGNER" ] || { echo "::error::Signer changed since $PREV; installed copies couldn't update"; exit 1; }
+            fi
+          fi
+          (cd dist && sha256sum launcher.apk > launcher.apk.sha256)
+          APK_SHA=$(cut -d' ' -f1 dist/launcher.apk.sha256)
+          printf '{"package":"dev.bags156.launcher","version":"%s","versionCode":%s,"signer":"%s","apk":"launcher.apk","sha256":"%s","commit":"%s"}\n' \
+            "$VERSION" "$CODE" "$SIGNER" "$APK_SHA" "$GITHUB_SHA" > dist/release-info.json
+          cat dist/release-info.json
+
+      - name: Publish APK to GitHub Releases
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          notes=(--generate-notes)
+          if [ -f "docs/releases/$TAG.md" ]; then notes=(--notes-file "docs/releases/$TAG.md"); fi
+          gh release create "$TAG" dist/launcher.apk dist/launcher.apk.sha256 dist/release-info.json \
+            --target "$GITHUB_SHA" --title "Launcher $VERSION" "${notes[@]}" --latest

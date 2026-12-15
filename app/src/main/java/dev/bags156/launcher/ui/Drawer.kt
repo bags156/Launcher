@@ -1,0 +1,679 @@
+package dev.bags156.launcher.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.bags156.launcher.data.AppEntry
+import dev.bags156.launcher.data.LauncherData
+import dev.bags156.launcher.data.Mode
+import dev.bags156.launcher.data.Profile
+import dev.bags156.launcher.data.ShortcutEntry
+import dev.bags156.launcher.search.Calculator
+import dev.bags156.launcher.search.Providers
+import dev.bags156.launcher.search.QuickAction
+import dev.bags156.launcher.search.QuickActions
+import dev.bags156.launcher.search.SearchEngine
+import dev.bags156.launcher.search.SearchFilter
+import dev.bags156.launcher.search.SearchResults
+import dev.bags156.launcher.search.UnitConverter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+
+/**
+ * The app drawer: search first, then everything installed. Pull down at the top of the list to
+ * put it away; it follows your finger the whole way.
+ */
+@Composable
+fun Drawer(
+    progress: Animatable<Float, AnimationVector1D>,
+    distance: Float,
+    data: LauncherData,
+    mode: Mode,
+    apps: List<AppEntry>,
+    shortcuts: List<ShortcutEntry>,
+    dots: Set<String>,
+    ui: UiState,
+    actions: Actions,
+    onClose: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val view = LocalView.current
+    val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val settings = data.settings
+    val accent = LocalAccent.current
+
+    // Keyboard up as soon as the drawer settles open, for type-to-launch.
+    val settled = progress.value >= 0.999f && !progress.isRunning
+    LaunchedEffect(settled) {
+        if (settled && settings.keyboardOnOpen) {
+            runCatching { focus.requestFocus() }
+            keyboard?.show()
+        }
+        if (!settled && progress.targetValue < 0.5f) {
+            focusManager.clearFocus()
+            keyboard?.hide()
+        }
+    }
+
+    val focusSet = mode.focusApps.toSet()
+    val allowed: Set<String>? = if (focusSet.isNotEmpty() && !ui.showAllApps) focusSet else null
+    val visible = remember(apps, data.hidden, allowed, data.renames) {
+        apps.filter { it.key !in data.hidden && (allowed == null || it.key in allowed) }
+            .sortedWith(compareBy<AppEntry> { it.profile.ordinal }.thenBy(String.CASE_INSENSITIVE_ORDER) { data.labelOf(it.key, it.label) })
+    }
+
+    val results by produceState(SearchResults(), ui.query, ui.filter, data, apps, shortcuts, allowed) {
+        if (ui.query.isBlank()) {
+            value = SearchResults()
+            return@produceState
+        }
+        delay(40)
+        value = withContext(Dispatchers.IO) {
+            runCatching { SearchEngine.run(context, ui.query, data, apps, shortcuts, ui.filter, allowed) }.getOrDefault(SearchResults(ui.query))
+        }
+    }
+
+    // Pulling down at the top of the list (or the results) closes the drawer.
+    val closeConnection = remember(distance) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && progress.value < 1f && available.y < 0) {
+                    val before = progress.value
+                    val next = (before - available.y / distance).coerceIn(0f, 1f)
+                    scope.launch { progress.snapTo(next) }
+                    return Offset(0f, (before - next) * distance)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0) {
+                    val next = (progress.value - available.y / distance).coerceIn(0f, 1f)
+                    scope.launch { progress.snapTo(next) }
+                    if (progress.value > 0.9f && next <= 0.9f) {
+                        focusManager.clearFocus()
+                        keyboard?.hide()
+                    }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                val p = progress.value
+                if (p < 1f && p > 0f) {
+                    val open = if (abs(available.y) > 1200f) available.y < 0 else p > 0.7f
+                    if (open) progress.animateTo(1f, Motion.spatial(), initialVelocity = -available.y / distance)
+                    else { onClose(); }
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    fun launchTop() {
+        val r = results
+        val app = r.apps.firstOrNull()
+        when {
+            app != null -> actions.launch(app)
+            r.actions.isNotEmpty() -> actions.open(Providers.quickActionIntent(r.actions.first()))
+            r.calc != null -> copy(context, r.calc.display, ui)
+            r.web.isNotEmpty() -> actions.open(Providers.webIntent(r.web.first().template, r.web.first().query))
+        }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .imePadding()
+    ) {
+        // Search field
+        Row(
+            Modifier
+                .padding(horizontal = 16.dp)
+                .padding(top = 12.dp)
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(Ink.Tile)
+                .border(1.dp, Ink.Line2, RoundedCornerShape(26.dp))
+                .padding(start = 18.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            LineIcon(Glyph.search, size = 20.dp, color = Ink.Muted, stroke = 1.8f)
+            Box(Modifier.weight(1f)) {
+                BasicTextField(
+                    value = ui.query,
+                    onValueChange = { ui.query = it; if (it.isEmpty()) ui.filter = SearchFilter.ALL },
+                    singleLine = true,
+                    textStyle = Type.body.copy(fontSize = 17.sp),
+                    cursorBrush = SolidColor(accent),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Go,
+                    ),
+                    keyboardActions = KeyboardActions(onGo = { launchTop() }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
+                if (ui.query.isEmpty()) Text(
+                    if (allowed != null) "Search ${mode.name.lowercase()} apps" else "Search apps, people, settings…",
+                    style = Type.body.copy(fontSize = 17.sp, color = Ink.Ghost),
+                )
+            }
+            if (ui.query.isNotEmpty()) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).tap(label = "Clear") { ui.query = ""; ui.filter = SearchFilter.ALL },
+                    contentAlignment = Alignment.Center,
+                ) { LineIcon(Glyph.close, size = 16.dp, color = Ink.Muted, stroke = 2f) }
+            } else {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).tap(label = "Settings") {
+                        onClose(); ui.page = Page.SETTINGS
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { LineIcon(Glyph.sliders, size = 18.dp, color = Ink.Muted) }
+            }
+        }
+
+        if (ui.query.isNotEmpty()) {
+            Row(
+                Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SearchFilter.entries.forEach { f ->
+                    Chip(f.label, ui.filter == f) { Haptics.tick(view); ui.filter = f }
+                }
+            }
+            SearchResultsList(results, data, dots, ui, actions, closeConnection)
+        } else {
+            AllApps(visible, data, mode, dots, allowed != null, ui, actions, closeConnection)
+        }
+    }
+}
+
+private fun copy(context: Context, text: String, ui: UiState) {
+    val cm = context.getSystemService(ClipboardManager::class.java)
+    cm?.setPrimaryClip(ClipData.newPlainText("Result", text.replace(",", "")))
+    ui.toast("Copied $text")
+}
+
+@Composable
+private fun AllApps(
+    apps: List<AppEntry>,
+    data: LauncherData,
+    mode: Mode,
+    dots: Set<String>,
+    focusOn: Boolean,
+    ui: UiState,
+    actions: Actions,
+    connection: NestedScrollConnection,
+) {
+    val settings = data.settings
+    val grid = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val columns = settings.columns
+
+    // Section starts: letters for personal apps, then Work and Private.
+    data class Section(val key: String, val label: String, val apps: List<AppEntry>)
+    val sections = remember(apps, data.renames) {
+        val out = ArrayList<Section>()
+        Profile.entries.forEach { profile ->
+            val list = apps.filter { it.profile == profile }
+            if (list.isEmpty()) return@forEach
+            if (profile == Profile.PERSONAL) {
+                list.groupBy { letterOf(data.labelOf(it.key, it.label)) }.toSortedMap(compareBy<String> { if (it == "#") "{" else it })
+                    .forEach { (letter, group) -> out += Section(letter, letter, group) }
+            } else {
+                out += Section(profile.name, if (profile == Profile.WORK) "Work" else "Private", list)
+            }
+        }
+        out
+    }
+    // Index of each section header in the grid, for the letter scrubber.
+    val headerIndex = remember(sections) {
+        var i = 0
+        val map = LinkedHashMap<String, Int>()
+        sections.forEach { s -> map[s.key] = i; i += 1 + s.apps.size }
+        map
+    }
+    val frequent = remember(data.usage, apps) {
+        data.usage.entries.sortedByDescending { it.value }.mapNotNull { e -> apps.firstOrNull { it.key == e.key } }.take(columns)
+    }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+
+    Box(Modifier.fillMaxSize()) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            state = grid,
+            contentPadding = PaddingValues(start = 12.dp, end = 34.dp, top = 14.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(connection)
+                .pointerInput(Unit) {
+                    detectTapGestures(onPress = { focusManager.clearFocus(); keyboard?.hide() })
+                },
+        ) {
+            if (focusOn) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "focus") {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.Surface)
+                            .border(1.dp, Ink.Line, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LineIcon(Glyph.mode(mode.icon), size = 18.dp, color = LocalAccent.current)
+                        Text("  ${mode.name} shows only its apps", style = Type.small.copy(color = Ink.Text2), modifier = Modifier.weight(1f))
+                        Text("Show all", style = Type.small.copy(color = LocalAccent.current, fontWeight = FontWeight.Medium),
+                            modifier = Modifier.tap { ui.showAllApps = true })
+                    }
+                }
+            }
+            if (frequent.isNotEmpty() && !focusOn) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "freqLabel") { SectionLabel("Frequent") }
+                frequent.forEach { app ->
+                    item(key = "f_" + app.key) {
+                        DrawerIcon(app, data, dots, ui, actions)
+                    }
+                }
+            }
+            sections.forEach { section ->
+                item(span = { GridItemSpan(maxLineSpan) }, key = "h_" + section.key) {
+                    Text(section.label, style = Type.label.copy(color = Ink.Ghost), modifier = Modifier.padding(start = 10.dp, top = 6.dp))
+                }
+                section.apps.forEach { app ->
+                    item(key = app.key) { DrawerIcon(app, data, dots, ui, actions) }
+                }
+            }
+        }
+
+        // Letter scrubber on the right edge, with a tick under your thumb at each letter.
+        val letters = sections.map { it.key }.filter { it.length == 1 }
+        if (letters.size > 4) {
+            var current by remember { mutableStateOf("") }
+            var height by remember { mutableIntStateOf(1) }
+            val offset = (if (frequent.isNotEmpty() && !focusOn) 1 + frequent.size else 0) + (if (focusOn) 1 else 0)
+            fun jump(y: Float) {
+                val i = ((y / height) * letters.size).toInt().coerceIn(0, letters.size - 1)
+                val letter = letters[i]
+                if (letter != current) {
+                    current = letter
+                    Haptics.tick(view)
+                    headerIndex[letter]?.let { idx -> scope.launch { grid.scrollToItem(idx + offset) } }
+                }
+            }
+            Column(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 6.dp)
+                    .width(24.dp)
+                    .onSizeChanged { height = it.height.coerceAtLeast(1) }
+                    .pointerInput(letters) {
+                        detectVerticalDragGestures(
+                            onDragStart = { jump(it.y) },
+                            onDragEnd = { current = "" },
+                            onDragCancel = { current = "" },
+                        ) { change, _ -> change.consume(); jump(change.position.y) }
+                    }
+                    .pointerInput(letters) { detectTapGestures { jump(it.y); current = "" } },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                letters.forEach { l ->
+                    Text(
+                        l,
+                        style = Type.tiny.copy(
+                            fontSize = 10.sp, lineHeight = 15.sp,
+                            color = if (l == current) LocalAccent.current else Ink.Faint,
+                            fontWeight = if (l == current) FontWeight.SemiBold else FontWeight.Normal,
+                        ),
+                    )
+                }
+            }
+            // The big letter bubble while scrubbing.
+            AnimatedVisibility(
+                visible = current.isNotEmpty(),
+                enter = fadeIn(Motion.effects()),
+                exit = fadeOut(Motion.effects()),
+                modifier = Modifier.align(Alignment.Center),
+            ) {
+                Box(
+                    Modifier.size(96.dp).clip(RoundedCornerShape(30.dp)).background(Color(0xE6141414)).border(1.dp, Ink.Line2, RoundedCornerShape(30.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Text(current, style = Type.big.copy(fontSize = 44.sp, color = LocalAccent.current)) }
+            }
+        }
+    }
+}
+
+private fun letterOf(label: String): String {
+    val c = label.trim().firstOrNull()?.uppercaseChar() ?: return "#"
+    val n = dev.bags156.launcher.search.Fuzzy.normalize(c.toString()).uppercase().firstOrNull() ?: c
+    return if (n in 'A'..'Z') n.toString() else "#"
+}
+
+@Composable
+private fun DrawerIcon(app: AppEntry, data: LauncherData, dots: Set<String>, ui: UiState, actions: Actions) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        AppIcon(
+            app, data.labelOf(app.key, app.label), 52.dp, data.settings.iconStyle,
+            showLabel = data.settings.showLabels,
+            dot = data.settings.notificationDots && app.pkg in dots,
+            onLongClick = { ui.sheet = Sheet.AppMenu(app.key) },
+        ) { bounds -> actions.launch(app, bounds) }
+    }
+}
+
+/* -------------------------------------------------------------- Results -------------------------------------------------------------- */
+
+@Composable
+private fun SearchResultsList(
+    r: SearchResults,
+    data: LauncherData,
+    dots: Set<String>,
+    ui: UiState,
+    actions: Actions,
+    connection: NestedScrollConnection,
+) {
+    val context = LocalContext.current
+    val accent = LocalAccent.current
+    val list = rememberLazyListState()
+    val keyboard = LocalSoftwareKeyboardController.current
+    var topUsed = false
+    LazyColumn(
+        state = list,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize().nestedScroll(connection),
+    ) {
+        r.calc?.let { c ->
+            item(key = "calc") {
+                ResultLabel("Calculator")
+                Card(border = accent.dim(), modifier = Modifier.fillMaxWidth().tap { copy(context, c.display, ui) }) {
+                    Text(c.expression, style = Type.small)
+                    Text("= " + c.display, style = Type.big.copy(fontSize = 38.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Tap to copy", style = Type.tiny, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+            topUsed = true
+        }
+        r.conversion?.let { conv ->
+            val highlightConv = !topUsed
+            item(key = "conv") {
+                ResultLabel("Unit converter")
+                val (unit, value) = conv.headline
+                Card(border = if (highlightConv) accent.dim() else null, modifier = Modifier.fillMaxWidth().tap {
+                    copy(context, UnitConverter.format(value) + " " + unit.symbol, ui)
+                }) {
+                    Text("${UnitConverter.format(conv.value)} ${conv.from.symbol} equals", style = Type.small)
+                    Text("${UnitConverter.format(value)} ${unit.symbol}", style = Type.big.copy(fontSize = 38.sp))
+                    val others = conv.results.drop(1).joinToString(" · ") { "${UnitConverter.format(it.second)} ${it.first.symbol}" }
+                    Text(if (others.isNotEmpty()) "$others · tap to copy" else "Tap to copy", style = Type.tiny, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+            topUsed = true
+        }
+        if (r.actions.isNotEmpty()) {
+            val highlightAction = !topUsed
+            item(key = "actionsLabel") { ResultLabel("Quick actions") }
+            r.actions.forEachIndexed { i, a ->
+                item(key = "qa$i") {
+                    val (icon, text) = actionText(a)
+                    ResultRow(icon, text, highlight = i == 0 && highlightAction) { actions.open(Providers.quickActionIntent(a)) }
+                }
+            }
+            topUsed = true
+        }
+        if (r.apps.isNotEmpty()) {
+            val hintEnter = !topUsed
+            item(key = "appsLabel") { ResultLabel("Apps") }
+            item(key = "apps") {
+                val cols = data.settings.columns
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    r.apps.chunked(cols).take(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth()) {
+                            row.forEach { app ->
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                                    AppIcon(
+                                        app, data.labelOf(app.key, app.label), 52.dp, data.settings.iconStyle,
+                                        showLabel = true,
+                                        dot = data.settings.notificationDots && app.pkg in dots,
+                                        onLongClick = { ui.sheet = Sheet.AppMenu(app.key) },
+                                    ) { bounds -> keyboard?.hide(); actions.launch(app, bounds) }
+                                }
+                            }
+                            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+                if (hintEnter) Text("Press Enter to open ${data.labelOf(r.apps.first().key, r.apps.first().label)}",
+                    style = Type.tiny.copy(color = accent), modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+            }
+        }
+        r.tags.forEach { (tag, tagged) ->
+            item(key = "tag_$tag") {
+                ResultRow(Glyph.tag, "Tag: $tag · ${tagged.size} app${if (tagged.size == 1) "" else "s"}") { ui.query = tag }
+            }
+        }
+        if (r.shortcuts.isNotEmpty()) {
+            item(key = "scLabel") { ResultLabel("Shortcuts") }
+            r.shortcuts.forEach { s ->
+                item(key = "sc_" + s.id) {
+                    val app = actions.apps.apps.value.firstOrNull { it.pkg == s.pkg && it.userSerial == s.userSerial }
+                    ResultRow(Glyph.bolt, (app?.let { data.labelOf(it.key, it.label) + " › " } ?: "") + s.label) {
+                        actions.apps.shortcutInfo(s.id)?.let { actions.launchShortcut(it) }
+                    }
+                }
+            }
+        }
+        if (r.contacts.isNotEmpty()) {
+            item(key = "pLabel") { ResultLabel("People") }
+            r.contacts.forEach { c ->
+                item(key = "p_${c.id}") { ContactRow(c, actions) }
+            }
+        }
+        if (r.events.isNotEmpty()) {
+            item(key = "eLabel") { ResultLabel("Calendar") }
+            r.events.forEach { e ->
+                item(key = "e_${e.id}_${e.begin}") {
+                    ResultRow(Glyph.calendar, e.title, Providers.whenText(e)) { actions.open(Providers.eventIntent(e)) }
+                }
+            }
+        }
+        if (r.settings.isNotEmpty()) {
+            item(key = "sLabel") { ResultLabel("Settings") }
+            r.settings.forEach { s ->
+                item(key = "s_" + s.label) {
+                    ResultRow(Glyph.gear, s.label) { actions.open(Intent(s.action), "That setting isn't available on this phone") }
+                }
+            }
+        }
+        if (r.hiddenMatches.isNotEmpty()) {
+            item(key = "hLabel") { ResultLabel("Hidden apps") }
+            r.hiddenMatches.forEach { app ->
+                item(key = "hid_" + app.key) {
+                    ResultRow(Glyph.eyeOff, data.labelOf(app.key, app.label), "Hidden from the drawer · tap to open") { actions.launch(app) }
+                }
+            }
+        }
+        if (r.isEmpty && r.query.isNotEmpty()) {
+            item(key = "none") {
+                Text("Nothing on your phone matches “${r.query}”.", style = Type.small, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp))
+            }
+        }
+        r.web.forEach { w ->
+            item(key = "web_" + w.label) {
+                ResultRow(Glyph.globe, "Search ${w.label} for “${w.query}”", subtle = true) { actions.open(Providers.webIntent(w.template, w.query)) }
+            }
+        }
+    }
+}
+
+private fun actionText(a: QuickAction): Pair<String, String> = when (a) {
+    is QuickAction.Call -> Glyph.phone to "Call ${a.number}"
+    is QuickAction.Message -> Glyph.message to "Text ${a.number}"
+    is QuickAction.Email -> Glyph.mail to "Email ${a.address}"
+    is QuickAction.AddContact -> Glyph.personPlus to "Add to contacts"
+    is QuickAction.OpenUrl -> Glyph.link to "Open ${a.url.removePrefix("https://").removePrefix("http://")}"
+    is QuickAction.Alarm -> Glyph.alarm to "Set alarm for ${QuickActions.clock(a.hour, a.minute)}"
+    is QuickAction.Timer -> Glyph.timer to "Start a ${QuickActions.span(a.seconds)} timer"
+    is QuickAction.Event -> Glyph.calendar to "New event ${if (a.tomorrow) "tomorrow" else "today"} at ${QuickActions.clock(a.hour, a.minute)}"
+}
+
+@Composable
+private fun ResultLabel(text: String) {
+    Text(text.uppercase(), style = Type.label, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
+}
+
+@Composable
+private fun ResultRow(icon: String, title: String, subtitle: String? = null, highlight: Boolean = false, subtle: Boolean = false, onClick: () -> Unit) {
+    val accent = LocalAccent.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (subtle) Color.Transparent else Ink.Surface)
+            .border(1.dp, if (highlight) accent.dim() else if (subtle) Color.Transparent else Ink.Line, RoundedCornerShape(20.dp))
+            .tap(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = if (subtitle != null) 11.dp else 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LineIcon(icon, size = 20.dp, color = if (highlight) accent else Ink.Text2)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Type.body.copy(color = if (subtle) Ink.Text2 else Ink.Text), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = Type.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun ContactRow(c: dev.bags156.launcher.search.ContactHit, actions: Actions) {
+    val context = LocalContext.current
+    val photo by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, c.photo) {
+        value = c.photo?.let { uri ->
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+                }.getOrNull()?.asImageBitmap()
+            }
+        }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Ink.Surface)
+            .border(1.dp, Ink.Line, RoundedCornerShape(20.dp))
+            .tap { actions.open(Intent(Intent.ACTION_VIEW, c.lookupUri)) }
+            .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Ink.Raised), contentAlignment = Alignment.Center) {
+            val p = photo
+            if (p != null) Image(p, null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            else Text(monogram(c.name), style = Type.small.copy(color = Ink.Text, fontWeight = FontWeight.Medium))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(c.name, style = Type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (c.phone != null) Text(c.phone, style = Type.tiny, maxLines = 1)
+        }
+        if (c.phone != null) {
+            Box(Modifier.size(42.dp).clip(CircleShape).tap(label = "Text") {
+                actions.open(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(c.phone))))
+            }, contentAlignment = Alignment.Center) { LineIcon(Glyph.message, size = 19.dp, color = Ink.Text2) }
+            Box(Modifier.size(42.dp).clip(CircleShape).tap(label = "Call") {
+                actions.open(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(c.phone))))
+            }, contentAlignment = Alignment.Center) { LineIcon(Glyph.phone, size = 19.dp, color = Ink.Text2) }
+        }
+    }
+}

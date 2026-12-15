@@ -1,0 +1,343 @@
+package dev.bags156.launcher.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/*
+ * Everything the launcher remembers, as plain data. Saved as one JSON file (Store) and in backups.
+ * Every field has a default so older files and backups keep loading after the format grows.
+ */
+
+enum class ClockStyle { THIN, MONO, WORDS, STACKED }
+enum class IconStyle { ORIGINAL, THEMED, LETTERS }
+enum class BlockType { CLOCK, APPS, NOTE, WIDGET, MEDIA, CALENDAR, FREQUENT }
+enum class BlockSize { HALF, FULL }
+enum class AppsDisplay { ROW, GRID, FOLDER }
+enum class Gesture { SWIPE_UP, SWIPE_DOWN, DOUBLE_TAP, SWIPE_LEFT, SWIPE_RIGHT }
+enum class ActionKind { NONE, DRAWER, SEARCH, NOTIFICATIONS, QUICK_SETTINGS, LOCK, APP, EDIT, MODES }
+enum class BackgroundKind { BLACK, PHOTO, WALLPAPER }
+enum class TriggerKind { MANUAL, TIME, BLUETOOTH }
+
+data class Block(
+    val id: String,
+    val type: BlockType,
+    val size: BlockSize = BlockSize.FULL,
+    val title: String = "",
+    val apps: List<String> = emptyList(),
+    val display: AppsDisplay = AppsDisplay.ROW,
+    val text: String = "",
+    val widgetId: Int = -1,
+    val heightDp: Int = 180,
+    val showGreeting: Boolean = true,
+    val showSmartLine: Boolean = true,
+)
+
+data class Background(
+    val kind: BackgroundKind = BackgroundKind.BLACK,
+    val photo: String = "",
+    val dim: Int = 45,
+    val blur: Int = 0,
+)
+
+data class Mode(
+    val id: String,
+    val name: String,
+    val icon: String = "home",
+    val trigger: TriggerKind = TriggerKind.MANUAL,
+    /** Bit 0 is Monday ... bit 6 is Sunday. */
+    val days: Int = 0b1111111,
+    val startMin: Int = 9 * 60,
+    val endMin: Int = 17 * 60,
+    val btName: String = "",
+    val btAddress: String = "",
+    val enabled: Boolean = true,
+    val blocks: List<Block> = emptyList(),
+    val dock: List<String> = emptyList(),
+    /** Null means "same as the first mode". */
+    val background: Background? = null,
+    /** When not empty, the app drawer shows only these apps until "Show all" is tapped. */
+    val focusApps: List<String> = emptyList(),
+)
+
+data class GestureAction(val kind: ActionKind, val app: String = "")
+
+data class WebShortcut(val id: String, val name: String, val keyword: String, val template: String)
+
+data class Settings(
+    val name: String = "",
+    val accent: Long = 0xFF8AB4FF,
+    val accentFromPhoto: Boolean = false,
+    val clockStyle: ClockStyle = ClockStyle.THIN,
+    val iconStyle: IconStyle = IconStyle.ORIGINAL,
+    val columns: Int = 4,
+    val showLabels: Boolean = true,
+    val showStatusBar: Boolean = true,
+    val keyboardOnOpen: Boolean = true,
+    val notificationDots: Boolean = true,
+    val gestures: Map<Gesture, GestureAction> = DEFAULT_GESTURES,
+    val searchEngine: String = "brave",
+    val webShortcuts: List<WebShortcut> = DEFAULT_WEB_SHORTCUTS,
+    val onboarded: Boolean = false,
+    val searchContacts: Boolean = true,
+    val searchCalendar: Boolean = true,
+)
+
+data class LauncherData(
+    val settings: Settings = Settings(),
+    val modes: List<Mode> = emptyList(),
+    /** A mode picked by hand; it wins over every schedule until cleared. */
+    val manualMode: String = "",
+    val hidden: Set<String> = emptySet(),
+    val renames: Map<String, String> = emptyMap(),
+    val tags: Map<String, Set<String>> = emptyMap(),
+    val usage: Map<String, Int> = emptyMap(),
+    val lastUsed: Map<String, Long> = emptyMap(),
+    val dockSeeded: Boolean = false,
+) {
+    fun mode(id: String): Mode? = modes.firstOrNull { it.id == id }
+    fun backgroundOf(mode: Mode): Background = mode.background ?: modes.firstOrNull()?.background ?: Background()
+    fun labelOf(key: String, original: String): String = renames[key]?.takeIf { it.isNotBlank() } ?: original
+    fun allTags(): List<String> = tags.values.flatten().toSortedSet(String.CASE_INSENSITIVE_ORDER).toList()
+}
+
+val DEFAULT_GESTURES: Map<Gesture, GestureAction> = mapOf(
+    Gesture.SWIPE_UP to GestureAction(ActionKind.DRAWER),
+    Gesture.SWIPE_DOWN to GestureAction(ActionKind.NOTIFICATIONS),
+    Gesture.DOUBLE_TAP to GestureAction(ActionKind.LOCK),
+    Gesture.SWIPE_LEFT to GestureAction(ActionKind.NONE),
+    Gesture.SWIPE_RIGHT to GestureAction(ActionKind.NONE),
+)
+
+val DEFAULT_WEB_SHORTCUTS: List<WebShortcut> = listOf(
+    WebShortcut("yt", "YouTube", "yt", "https://www.youtube.com/results?search_query=%s"),
+    WebShortcut("maps", "Maps", "m", "geo:0,0?q=%s"),
+    WebShortcut("wiki", "Wikipedia", "w", "https://en.wikipedia.org/wiki/Special:Search?search=%s"),
+    WebShortcut("gh", "GitHub", "gh", "https://github.com/search?q=%s"),
+)
+
+/** Web search engines the launcher hands a query to. The launcher itself never goes online. */
+val SEARCH_ENGINES: List<Pair<String, Pair<String, String>>> = listOf(
+    "brave" to ("Brave Search" to "https://search.brave.com/search?q=%s"),
+    "ddg" to ("DuckDuckGo" to "https://duckduckgo.com/?q=%s"),
+    "google" to ("Google" to "https://www.google.com/search?q=%s"),
+    "startpage" to ("Startpage" to "https://www.startpage.com/do/search?q=%s"),
+    "kagi" to ("Kagi" to "https://kagi.com/search?q=%s"),
+)
+
+fun engineName(key: String): String = SEARCH_ENGINES.firstOrNull { it.first == key }?.second?.first ?: "the web"
+fun engineTemplate(key: String): String =
+    SEARCH_ENGINES.firstOrNull { it.first == key }?.second?.second ?: SEARCH_ENGINES.first().second.second
+
+/** Accent colors offered in Look. */
+val ACCENTS: List<Pair<String, Long>> = listOf(
+    "Blue" to 0xFF8AB4FF,
+    "Amber" to 0xFFF5B971,
+    "Mint" to 0xFF7EE0B5,
+    "Rose" to 0xFFF19BB0,
+    "Violet" to 0xFFC3A6FF,
+    "Coral" to 0xFFFF8A73,
+    "Lime" to 0xFFC5E36B,
+    "White" to 0xFFE6E6E6,
+)
+
+fun newId(prefix: String = "b"): String = prefix + java.lang.Long.toString(System.nanoTime() and 0xFFFFFFFFFFL, 36) +
+    Integer.toString((Math.random() * 1296).toInt(), 36)
+
+fun defaultBlocks(): List<Block> = listOf(
+    Block(id = newId(), type = BlockType.CLOCK),
+    Block(id = newId(), type = BlockType.MEDIA),
+    Block(id = newId(), type = BlockType.FREQUENT, title = "Frequent"),
+)
+
+fun defaultModes(): List<Mode> {
+    val blocks = defaultBlocks()
+    return listOf(
+        Mode(id = "everyday", name = "Everyday", icon = "home", blocks = blocks, background = Background()),
+        Mode(id = "morning", name = "Morning", icon = "sunrise", trigger = TriggerKind.TIME,
+            startMin = 6 * 60, endMin = 9 * 60, enabled = false, blocks = blocks.map { it.copy(id = newId()) }),
+        Mode(id = "work", name = "Workday", icon = "briefcase", trigger = TriggerKind.TIME,
+            days = 0b0011111, startMin = 9 * 60, endMin = 17 * 60, enabled = false,
+            blocks = blocks.map { it.copy(id = newId()) }),
+        Mode(id = "study", name = "Study", icon = "book", blocks = listOf(Block(id = newId(), type = BlockType.CLOCK))),
+        Mode(id = "drive", name = "Drive", icon = "car", trigger = TriggerKind.BLUETOOTH, enabled = false,
+            blocks = listOf(
+                Block(id = newId(), type = BlockType.CLOCK, showGreeting = false),
+                Block(id = newId(), type = BlockType.MEDIA),
+            )),
+        Mode(id = "night", name = "Night", icon = "moon", trigger = TriggerKind.TIME,
+            startMin = 23 * 60, endMin = 6 * 60, enabled = false,
+            blocks = listOf(Block(id = newId(), type = BlockType.CLOCK, showGreeting = false))),
+    )
+}
+
+/* ---------------------------------------------------------------- JSON ---------------------------------------------------------------- */
+
+private inline fun <reified E : Enum<E>> enumOr(name: String?, fallback: E): E =
+    enumValues<E>().firstOrNull { it.name == name } ?: fallback
+
+private fun JSONArray?.strings(): List<String> {
+    if (this == null) return emptyList()
+    return (0 until length()).mapNotNull { optString(it, null) }
+}
+
+private fun List<String>.toJsonArray(): JSONArray = JSONArray().also { a -> forEach { a.put(it) } }
+
+fun Block.toJson(): JSONObject = JSONObject()
+    .put("id", id).put("type", type.name).put("size", size.name).put("title", title)
+    .put("apps", apps.toJsonArray()).put("display", display.name).put("text", text)
+    .put("widgetId", widgetId).put("heightDp", heightDp)
+    .put("showGreeting", showGreeting).put("showSmartLine", showSmartLine)
+
+fun blockFromJson(o: JSONObject): Block = Block(
+    id = o.optString("id").ifBlank { newId() },
+    type = enumOr(o.optString("type"), BlockType.NOTE),
+    size = enumOr(o.optString("size"), BlockSize.FULL),
+    title = o.optString("title"),
+    apps = o.optJSONArray("apps").strings(),
+    display = enumOr(o.optString("display"), AppsDisplay.ROW),
+    text = o.optString("text"),
+    widgetId = o.optInt("widgetId", -1),
+    heightDp = o.optInt("heightDp", 180).coerceIn(60, 600),
+    showGreeting = o.optBoolean("showGreeting", true),
+    showSmartLine = o.optBoolean("showSmartLine", true),
+)
+
+fun Background.toJson(): JSONObject = JSONObject()
+    .put("kind", kind.name).put("photo", photo).put("dim", dim).put("blur", blur)
+
+fun backgroundFromJson(o: JSONObject?): Background? = o?.let {
+    Background(
+        kind = enumOr(it.optString("kind"), BackgroundKind.BLACK),
+        photo = it.optString("photo"),
+        dim = it.optInt("dim", 45).coerceIn(0, 90),
+        blur = it.optInt("blur", 0).coerceIn(0, 25),
+    )
+}
+
+fun Mode.toJson(): JSONObject = JSONObject()
+    .put("id", id).put("name", name).put("icon", icon).put("trigger", trigger.name)
+    .put("days", days).put("startMin", startMin).put("endMin", endMin)
+    .put("btName", btName).put("btAddress", btAddress).put("enabled", enabled)
+    .put("blocks", JSONArray().also { a -> blocks.forEach { a.put(it.toJson()) } })
+    .put("dock", dock.toJsonArray())
+    .put("background", background?.toJson() ?: JSONObject.NULL)
+    .put("focusApps", focusApps.toJsonArray())
+
+fun modeFromJson(o: JSONObject): Mode {
+    val blocksJson = o.optJSONArray("blocks")
+    return Mode(
+        id = o.optString("id").ifBlank { newId("m") },
+        name = o.optString("name").ifBlank { "Mode" },
+        icon = o.optString("icon").ifBlank { "home" },
+        trigger = enumOr(o.optString("trigger"), TriggerKind.MANUAL),
+        days = o.optInt("days", 0b1111111) and 0b1111111,
+        startMin = o.optInt("startMin", 540).coerceIn(0, 1439),
+        endMin = o.optInt("endMin", 1020).coerceIn(0, 1439),
+        btName = o.optString("btName"),
+        btAddress = o.optString("btAddress"),
+        enabled = o.optBoolean("enabled", true),
+        blocks = if (blocksJson == null) emptyList() else (0 until blocksJson.length()).mapNotNull {
+            blocksJson.optJSONObject(it)?.let(::blockFromJson)
+        },
+        dock = o.optJSONArray("dock").strings(),
+        background = if (o.isNull("background")) null else backgroundFromJson(o.optJSONObject("background")),
+        focusApps = o.optJSONArray("focusApps").strings(),
+    )
+}
+
+fun Settings.toJson(): JSONObject = JSONObject()
+    .put("name", name).put("accent", accent).put("accentFromPhoto", accentFromPhoto)
+    .put("clockStyle", clockStyle.name).put("iconStyle", iconStyle.name).put("columns", columns)
+    .put("showLabels", showLabels).put("showStatusBar", showStatusBar).put("keyboardOnOpen", keyboardOnOpen)
+    .put("notificationDots", notificationDots)
+    .put("gestures", JSONObject().also { g ->
+        gestures.forEach { (k, v) -> g.put(k.name, JSONObject().put("kind", v.kind.name).put("app", v.app)) }
+    })
+    .put("searchEngine", searchEngine)
+    .put("webShortcuts", JSONArray().also { a ->
+        webShortcuts.forEach {
+            a.put(JSONObject().put("id", it.id).put("name", it.name).put("keyword", it.keyword).put("template", it.template))
+        }
+    })
+    .put("onboarded", onboarded).put("searchContacts", searchContacts).put("searchCalendar", searchCalendar)
+
+fun settingsFromJson(o: JSONObject?): Settings {
+    if (o == null) return Settings()
+    val d = Settings()
+    val gestures = DEFAULT_GESTURES.toMutableMap()
+    o.optJSONObject("gestures")?.let { g ->
+        Gesture.entries.forEach { gesture ->
+            g.optJSONObject(gesture.name)?.let {
+                gestures[gesture] = GestureAction(enumOr(it.optString("kind"), ActionKind.NONE), it.optString("app"))
+            }
+        }
+    }
+    val shortcuts = o.optJSONArray("webShortcuts")?.let { a ->
+        (0 until a.length()).mapNotNull { i ->
+            a.optJSONObject(i)?.let {
+                WebShortcut(it.optString("id").ifBlank { newId("w") }, it.optString("name"), it.optString("keyword"), it.optString("template"))
+            }
+        }.filter { it.name.isNotBlank() && it.template.contains("%s") }
+    } ?: d.webShortcuts
+    return Settings(
+        name = o.optString("name"),
+        accent = o.optLong("accent", d.accent),
+        accentFromPhoto = o.optBoolean("accentFromPhoto", false),
+        clockStyle = enumOr(o.optString("clockStyle"), d.clockStyle),
+        iconStyle = enumOr(o.optString("iconStyle"), d.iconStyle),
+        columns = o.optInt("columns", d.columns).coerceIn(3, 6),
+        showLabels = o.optBoolean("showLabels", d.showLabels),
+        showStatusBar = o.optBoolean("showStatusBar", d.showStatusBar),
+        keyboardOnOpen = o.optBoolean("keyboardOnOpen", d.keyboardOnOpen),
+        notificationDots = o.optBoolean("notificationDots", d.notificationDots),
+        gestures = gestures,
+        searchEngine = o.optString("searchEngine").ifBlank { d.searchEngine },
+        webShortcuts = shortcuts,
+        onboarded = o.optBoolean("onboarded", false),
+        searchContacts = o.optBoolean("searchContacts", true),
+        searchCalendar = o.optBoolean("searchCalendar", true),
+    )
+}
+
+fun LauncherData.toJson(): JSONObject = JSONObject()
+    .put("format", 1)
+    .put("settings", settings.toJson())
+    .put("modes", JSONArray().also { a -> modes.forEach { a.put(it.toJson()) } })
+    .put("manualMode", manualMode)
+    .put("hidden", hidden.toList().toJsonArray())
+    .put("renames", JSONObject().also { r -> renames.forEach { (k, v) -> r.put(k, v) } })
+    .put("tags", JSONObject().also { t -> tags.forEach { (k, v) -> t.put(k, v.toList().toJsonArray()) } })
+    .put("usage", JSONObject().also { u -> usage.forEach { (k, v) -> u.put(k, v) } })
+    .put("lastUsed", JSONObject().also { u -> lastUsed.forEach { (k, v) -> u.put(k, v) } })
+    .put("dockSeeded", dockSeeded)
+
+fun launcherDataFromJson(o: JSONObject): LauncherData {
+    val modesJson = o.optJSONArray("modes")
+    var modes = if (modesJson == null) emptyList() else (0 until modesJson.length()).mapNotNull {
+        modesJson.optJSONObject(it)?.let(::modeFromJson)
+    }
+    if (modes.isEmpty()) modes = defaultModes()
+    // The first mode is the fallback for every schedule, so it never has a trigger and is always on.
+    modes = listOf(modes.first().copy(trigger = TriggerKind.MANUAL, enabled = true,
+        background = modes.first().background ?: Background())) + modes.drop(1)
+    fun obj(name: String) = o.optJSONObject(name)
+    val renames = mutableMapOf<String, String>()
+    obj("renames")?.let { r -> r.keys().forEach { k -> r.optString(k).takeIf { it.isNotBlank() }?.let { renames[k] = it } } }
+    val tags = mutableMapOf<String, Set<String>>()
+    obj("tags")?.let { t -> t.keys().forEach { k -> t.optJSONArray(k).strings().filter { it.isNotBlank() }.toSet().takeIf { it.isNotEmpty() }?.let { tags[k] = it } } }
+    val usage = mutableMapOf<String, Int>()
+    obj("usage")?.let { u -> u.keys().forEach { k -> usage[k] = u.optInt(k) } }
+    val lastUsed = mutableMapOf<String, Long>()
+    obj("lastUsed")?.let { u -> u.keys().forEach { k -> lastUsed[k] = u.optLong(k) } }
+    return LauncherData(
+        settings = settingsFromJson(obj("settings")),
+        modes = modes,
+        manualMode = o.optString("manualMode"),
+        hidden = o.optJSONArray("hidden").strings().toSet(),
+        renames = renames,
+        tags = tags,
+        usage = usage,
+        lastUsed = lastUsed,
+        dockSeeded = o.optBoolean("dockSeeded", false),
+    )
+}

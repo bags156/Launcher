@@ -1,0 +1,262 @@
+package dev.bags156.launcher.ui
+
+import android.app.AlarmManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.provider.AlarmClock
+import android.text.format.DateFormat
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import dev.bags156.launcher.data.ClockStyle
+import dev.bags156.launcher.search.EventHit
+import dev.bags156.launcher.search.Providers
+import dev.bags156.launcher.search.QuickActions
+import dev.bags156.launcher.system.Media
+import dev.bags156.launcher.system.MediaInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
+import java.time.format.TextStyle as DateTextStyle
+import java.util.Locale
+
+/** The current time, updated on the minute. */
+@Composable
+fun rememberNow(): State<LocalDateTime> = produceState(LocalDateTime.now()) {
+    while (true) {
+        val now = LocalDateTime.now()
+        value = now
+        delay(((60 - now.second) * 1000L - now.nano / 1_000_000L).coerceAtLeast(250L))
+    }
+}
+
+data class Battery(val level: Int, val charging: Boolean)
+
+@Composable
+fun rememberBattery(): State<Battery?> {
+    val context = LocalContext.current
+    val state = remember { mutableStateOf<Battery?>(null) }
+    DisposableEffect(Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                if (level >= 0) state.value = Battery(
+                    level * 100 / scale.coerceAtLeast(1),
+                    status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL,
+                )
+            }
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+    return state
+}
+
+fun greeting(now: LocalDateTime, name: String): String {
+    val part = when (now.hour) {
+        in 5..11 -> "morning"
+        in 12..16 -> "afternoon"
+        in 17..21 -> "evening"
+        else -> "night"
+    }
+    return if (name.isBlank()) "Good $part" else part.replaceFirstChar { it.uppercase() } + ", " + name.trim()
+}
+
+fun clockText(now: LocalDateTime, h24: Boolean, padHour: Boolean): String {
+    val h = if (h24) now.hour else ((now.hour + 11) % 12) + 1
+    val hs = if (padHour || h24) "%02d".format(h) else h.toString()
+    return "$hs:%02d".format(now.minute)
+}
+
+private val numberWords = listOf(
+    "", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+    "thirteen", "fourteen", "quarter", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
+)
+
+private fun minutesWords(m: Int): String = when {
+    m == 15 -> "quarter"
+    m == 30 -> "half"
+    m <= 20 -> numberWords[m]
+    else -> "twenty-" + numberWords[m - 20]
+}
+
+/** "twenty-four past eight", "quarter to nine", "eight o'clock". */
+fun clockWords(now: LocalDateTime): String {
+    val hourWords = listOf("twelve", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven")
+    val m = now.minute
+    val h = now.hour % 12
+    return when {
+        m == 0 -> "${hourWords[h]}\no'clock"
+        m <= 30 -> "${minutesWords(m)}\npast ${hourWords[h]}"
+        else -> "${minutesWords(60 - m)}\nto ${hourWords[(h + 1) % 12]}"
+    }
+}
+
+/** Text whose characters roll up when they change, like a departure board on springs. */
+@Composable
+fun RollingText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    Row(modifier) {
+        text.forEachIndexed { i, c ->
+            androidx.compose.runtime.key(i) {
+                AnimatedContent(
+                    targetState = c,
+                    transitionSpec = {
+                        (slideInVertically(Motion.spatial()) { it / 2 } + fadeIn(Motion.effects()))
+                            .togetherWith(slideOutVertically(Motion.spatial()) { -it / 2 } + fadeOut(Motion.effects()))
+                    },
+                    label = "digit",
+                ) { ch -> Text(ch.toString(), style = style) }
+            }
+        }
+    }
+}
+
+@Composable
+fun ClockFace(style: ClockStyle, now: LocalDateTime, scale: Float = 1f, color: androidx.compose.ui.graphics.Color = Ink.Text) {
+    val context = LocalContext.current
+    val h24 = remember { DateFormat.is24HourFormat(context) }
+    when (style) {
+        ClockStyle.THIN -> RollingText(
+            clockText(now, h24, false),
+            TextStyle(fontFamily = Inter, fontWeight = FontWeight.ExtraLight, fontSize = (88 * scale).sp,
+                letterSpacing = (-4 * scale).sp, color = color, fontFeatureSettings = "tnum", lineHeight = (92 * scale).sp),
+        )
+        ClockStyle.MONO -> RollingText(
+            clockText(now, h24, true),
+            TextStyle(fontFamily = Mono, fontWeight = FontWeight.Light, fontSize = (66 * scale).sp,
+                letterSpacing = (-2 * scale).sp, color = color, lineHeight = (76 * scale).sp),
+        )
+        ClockStyle.WORDS -> AnimatedContent(
+            targetState = clockWords(now),
+            transitionSpec = { fadeIn(Motion.spatialSlow()).togetherWith(fadeOut(Motion.effects())) },
+            label = "words",
+        ) { words ->
+            Text(words, style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Light, fontSize = (38 * scale).sp,
+                lineHeight = (44 * scale).sp, letterSpacing = (-0.8 * scale).sp, color = color))
+        }
+        ClockStyle.STACKED -> {
+            val text = clockText(now, h24, true)
+            val accent = LocalAccent.current
+            Column {
+                RollingText(text.substringBefore(':'), TextStyle(fontFamily = Inter, fontWeight = FontWeight.ExtraLight,
+                    fontSize = (104 * scale).sp, letterSpacing = (-5 * scale).sp, color = color, fontFeatureSettings = "tnum", lineHeight = (104 * scale).sp))
+                RollingText(text.substringAfter(':'), TextStyle(fontFamily = Inter, fontWeight = FontWeight.ExtraLight,
+                    fontSize = (104 * scale).sp, letterSpacing = (-5 * scale).sp, color = accent, fontFeatureSettings = "tnum", lineHeight = (104 * scale).sp),
+                    Modifier.offset(y = (-14 * scale).dp))
+            }
+        }
+    }
+}
+
+sealed class Smart {
+    data class Playing(val media: MediaInfo) : Smart()
+    data class Alarm(val text: String) : Smart()
+    data class Power(val text: String) : Smart()
+    data class Next(val event: EventHit, val text: String) : Smart()
+}
+
+/** What the line under the clock should mention, most useful first (like Kvaesitso's clock). */
+@Composable
+fun rememberSmart(now: LocalDateTime, media: MediaInfo?, battery: Battery?, calendar: Boolean): Smart? {
+    val context = LocalContext.current
+    val alarm = remember(now) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        am?.nextAlarmClock?.triggerTime
+    }
+    var next by remember { mutableStateOf<EventHit?>(null) }
+    LaunchedEffect(calendar, now.hour, now.minute / 5) {
+        next = if (calendar) withContext(Dispatchers.IO) { Providers.upcoming(context, days = 1, limit = 3) }
+            .firstOrNull { !it.allDay && it.begin > System.currentTimeMillis() && it.begin - System.currentTimeMillis() < 3 * 3600_000L } else null
+    }
+    return when {
+        media != null && media.playing -> Smart.Playing(media)
+        alarm != null && alarm - System.currentTimeMillis() in 0..(12 * 3600_000L) -> {
+            val t = java.time.Instant.ofEpochMilli(alarm).atZone(java.time.ZoneId.systemDefault())
+            Smart.Alarm("Alarm " + QuickActions.clock(t.hour, t.minute))
+        }
+        battery != null && battery.charging -> Smart.Power(if (battery.level >= 100) "Charged" else "Charging · ${battery.level}%")
+        battery != null && battery.level <= 15 -> Smart.Power("Battery ${battery.level}%")
+        next != null -> {
+            val mins = ((next!!.begin - System.currentTimeMillis()) / 60_000L).coerceAtLeast(0)
+            Smart.Next(next!!, "${next!!.title} · " + if (mins < 60) "in $mins min" else "at " +
+                java.time.Instant.ofEpochMilli(next!!.begin).atZone(java.time.ZoneId.systemDefault()).let { QuickActions.clock(it.hour, it.minute) })
+        }
+        else -> null
+    }
+}
+
+fun dateText(now: LocalDateTime): String =
+    now.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.getDefault()) + ", " +
+        now.month.getDisplayName(DateTextStyle.SHORT, Locale.getDefault()) + " " + now.dayOfMonth
+
+@Composable
+fun SmartLine(now: LocalDateTime, smart: Smart?, color: androidx.compose.ui.graphics.Color = Ink.Muted) {
+    val actions = LocalActions.current
+    val context = LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(dateText(now), style = Type.small.copy(fontSize = 14.sp, color = color))
+        AnimatedContent(
+            targetState = smart,
+            transitionSpec = { fadeIn(Motion.effects()).togetherWith(fadeOut(Motion.effects())) },
+            label = "smart",
+        ) { s ->
+            if (s != null) {
+                val (icon, text) = when (s) {
+                    is Smart.Playing -> Glyph.music to (s.media.title + if (s.media.artist.isNotBlank()) " · ${s.media.artist}" else "")
+                    is Smart.Alarm -> Glyph.alarm to s.text
+                    is Smart.Power -> Glyph.battery to s.text
+                    is Smart.Next -> Glyph.calendar to s.text
+                }
+                Row(
+                    Modifier.tap {
+                        when (s) {
+                            is Smart.Playing -> Media.openApp(context)
+                            is Smart.Alarm -> actions?.open(Intent(AlarmClock.ACTION_SHOW_ALARMS))
+                            is Smart.Next -> actions?.open(Providers.eventIntent(s.event))
+                            is Smart.Power -> actions?.open(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
+                        }
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text("·", style = Type.small.copy(fontSize = 14.sp, color = Ink.Ghost))
+                    LineIcon(icon, size = 14.dp, color = color)
+                    Text(text, style = Type.small.copy(fontSize = 14.sp, color = color), maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(end = 4.dp))
+                }
+            }
+        }
+    }
+}
