@@ -13,8 +13,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -549,12 +547,17 @@ private fun HomeScreen(
                                                 indication = null,
                                             ) { ui.selectedBlock = if (selected) null else block.id }
                                         )
-                                        AnimatedVisibility(
-                                            visible = selected && !dragging,
-                                            enter = fadeIn(Motion.effects()) + scaleIn(Motion.bouncy(), initialScale = 0.8f),
-                                            exit = fadeOut(Motion.effects()) + scaleOut(Motion.effects(), targetScale = 0.9f),
-                                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                                        ) { BlockTools(block, mode, ui, actions) }
+                                        val tools by animateFloatAsState(if (selected && !dragging) 1f else 0f, Motion.bouncy(), label = "tools")
+                                        if (tools > 0.01f) {
+                                            Box(
+                                                Modifier.align(Alignment.TopEnd).padding(8.dp).graphicsLayer {
+                                                    alpha = tools.coerceIn(0f, 1f)
+                                                    val s = 0.8f + 0.2f * tools
+                                                    scaleX = s; scaleY = s
+                                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f)
+                                                }
+                                            ) { BlockTools(block, mode, ui, actions) }
+                                        }
                                     }
                                 }
                             }
