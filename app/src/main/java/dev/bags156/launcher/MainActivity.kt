@@ -54,10 +54,14 @@ class MainActivity : ComponentActivity() {
     private val ui = UiState()
     private lateinit var actions: Actions
     private val app get() = launcherApp
-    private var pendingWidgetId = -1
+    /** The widget being set up. Kept on the application so it survives the activity being recreated meanwhile. */
+    private var pendingWidgetId: Int
+        get() = app.pendingWidgetId
+        set(value) { app.pendingWidgetId = value }
 
     private val bindWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = pendingWidgetId
+        android.util.Log.i("LauncherWidgets", "bind result=${result.resultCode} id=$id")
         if (result.resultCode == RESULT_OK && id >= 0) configureOrAdd(id) else dropPending()
     }
 
@@ -178,9 +182,15 @@ class MainActivity : ComponentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_CONFIGURE) {
-            val id = pendingWidgetId
+            val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)?.takeIf { it >= 0 } ?: pendingWidgetId
+            android.util.Log.i("LauncherWidgets", "configure result=$resultCode id=$id pending=$pendingWidgetId")
             if (resultCode == RESULT_OK && id >= 0) addWidgetBlock(id, app.widgetManager.getAppWidgetInfo(id)) else dropPending()
         }
+    }
+
+    override fun onDestroy() {
+        android.util.Log.i("LauncherWidgets", "activity destroyed (finishing=$isFinishing)")
+        super.onDestroy()
     }
 
     private fun addWidgetBlock(id: Int, info: AppWidgetProviderInfo?) {

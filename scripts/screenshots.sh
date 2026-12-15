@@ -141,4 +141,4 @@ shoot 23-mode-menu 3
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout.txt" 2>&1 || true
 
-adb logcat -d -t 400 | grep -E "AndroidRuntime|FATAL|launcher" > "$OUT/logcat.txt" || true
+adb logcat -d -t 400 | grep -E "AndroidRuntime|FATAL|LauncherWidgets|ActivityTaskManager.*(launcher|deskclock)" > "$OUT/logcat.txt" || true

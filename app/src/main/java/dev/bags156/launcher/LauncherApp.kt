@@ -25,6 +25,8 @@ class LauncherApp : Application() {
         private set
     /** The live view for each widget, so its size can be passed on when the block resizes. */
     val widgetHostViews = HashMap<Int, AppWidgetHostView>()
+    /** A widget waiting for Android's permission or its own setup screen; -1 when none. */
+    var pendingWidgetId = -1
 
     override fun onCreate() {
         super.onCreate()
