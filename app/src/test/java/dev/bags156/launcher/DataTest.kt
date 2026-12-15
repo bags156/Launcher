@@ -9,7 +9,10 @@ import dev.bags156.launcher.data.BlockSize
 import dev.bags156.launcher.data.BlockType
 import dev.bags156.launcher.data.Gesture
 import dev.bags156.launcher.data.GestureAction
+import dev.bags156.launcher.data.DrawerFavorites
+import dev.bags156.launcher.data.FrequentRow
 import dev.bags156.launcher.data.LauncherData
+import dev.bags156.launcher.data.Mode
 import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.data.TriggerKind
 import dev.bags156.launcher.data.defaultModes
@@ -37,7 +40,11 @@ class DataTest {
             renames = mapOf("a/b#0" to "Games!"),
             tags = mapOf("a/b#0" to setOf("fun", "coffee")),
             usage = mapOf("a/b#0" to 7),
-        ).let { it.copy(settings = it.settings.copy(name = "Will", columns = 5,
+            manualAt = 1234L,
+            frequent = listOf("a/b#0", "c/d#0"),
+            drawerFavorites = listOf("c/d#0", "a/b#0"),
+        ).let { it.copy(settings = it.settings.copy(name = "Will", columns = 5, glassHint = true, keyboardOnOpen = true,
+            pinnedRows = 3, frequentRow = false, favoriteRows = 5, favoritesAutoFill = false,
             gestures = it.settings.gestures + (Gesture.SWIPE_DOWN to GestureAction(ActionKind.DRAWER)))) }
         val back = launcherDataFromJson(JSONObject(data.toJson().toString()))
         assertEquals(data.settings, back.settings)
@@ -46,6 +53,79 @@ class DataTest {
         assertEquals(data.renames, back.renames)
         assertEquals(data.tags, back.tags)
         assertEquals(data.usage, back.usage)
+        assertEquals(data.manualAt, back.manualAt)
+        assertEquals(data.frequent, back.frequent)
+        assertEquals(data.drawerFavorites, back.drawerFavorites)
+    }
+
+    @Test fun drawerFavoritesAreYoursThenOftenUsedAppsNotOnHome() {
+        val installed = setOf("a", "b", "c", "d", "e", "f")
+        val data = LauncherData(
+            drawerFavorites = listOf("c", "gone", "a"),
+            usage = mapOf("a" to 50, "b" to 40, "d" to 30, "e" to 20, "f" to 10),
+            hidden = setOf("e"),
+        )
+        // Yours first (uninstalled ones dropped), then the most used that aren't on home or already shown.
+        assertEquals(listOf("c", "a", "d", "f"), DrawerFavorites.shown(data, onHome = setOf("b"), installed = installed, size = 4))
+        assertEquals(listOf("c", "a"), DrawerFavorites.shown(data, setOf("b"), installed, 2))
+        val off = data.copy(settings = data.settings.copy(favoritesAutoFill = false))
+        assertEquals(listOf("c", "a"), DrawerFavorites.shown(off, setOf("b"), installed, 4))
+    }
+
+    @Test fun draggingAFavoriteKeepsItWhereYouPutIt() {
+        // Your two, then two filled in. Drag "a" to the end: the filled ones it passed become yours too.
+        assertEquals(listOf("c", "d", "f", "a"), DrawerFavorites.move(listOf("c", "a", "d", "f"), listOf("c", "a"), "a", 3))
+        // Drag a filled-in app to the front: it joins your list there.
+        assertEquals(listOf("d", "c", "a"), DrawerFavorites.move(listOf("c", "a", "d", "f"), listOf("c", "a"), "d", 0))
+        // Swap your own two.
+        assertEquals(listOf("a", "c"), DrawerFavorites.move(listOf("c", "a", "d"), listOf("c", "a"), "c", 1))
+    }
+
+    @Test fun version2FilesGetQuietModeAndLoseFrequentBlocks() {
+        val modes = listOf(
+            Mode(id = "everyday", name = "Everyday", dock = listOf("p/p#0"),
+                blocks = listOf(Block("c", BlockType.CLOCK), Block("f", BlockType.FREQUENT), Block("n", BlockType.NOTE))),
+            Mode(id = "study", name = "Study", blocks = listOf(Block("f2", BlockType.FREQUENT))),
+        )
+        val json = LauncherData(modes = modes).toJson().put("format", 2)
+        val back = launcherDataFromJson(JSONObject(json.toString()))
+        assertEquals(listOf("c", "n"), back.modes[0].blocks.map { it.id })
+        assertTrue(back.modes[1].blocks.isEmpty())
+        val quiet = back.modes.last()
+        assertEquals(TriggerKind.DND, quiet.trigger)
+        assertTrue(quiet.minimal)
+        assertEquals(listOf("p/p#0"), back.pinnedOf(quiet))
+        // Loading again doesn't add a second one.
+        val again = launcherDataFromJson(JSONObject(back.toJson().toString()))
+        assertEquals(1, again.modes.count { it.trigger == TriggerKind.DND })
+    }
+
+    @Test fun doNotDisturbWinsUnlessAModeWasPickedAfterIt() {
+        val data = LauncherData(modes = defaultModes())
+        val evening = LocalDateTime.of(2026, 12, 14, 21, 0)
+        assertEquals("everyday", ModeResolver.resolve(data, evening, emptySet(), dndSince = 0L).id)
+        assertEquals("quiet", ModeResolver.resolve(data, evening, emptySet(), dndSince = 5_000L).id)
+        // Picked by hand before Do Not Disturb came on: Do Not Disturb wins.
+        assertEquals("quiet", ModeResolver.resolve(data.copy(manualMode = "study", manualAt = 4_000L), evening, emptySet(), 5_000L).id)
+        // Picked by hand after: the pick wins.
+        assertEquals("study", ModeResolver.resolve(data.copy(manualMode = "study", manualAt = 6_000L), evening, emptySet(), 5_000L).id)
+        // Turned off: no minimal mode.
+        val off = data.copy(modes = data.modes.map { if (it.id == "quiet") it.copy(enabled = false) else it })
+        assertEquals("everyday", ModeResolver.resolve(off, evening, emptySet(), 5_000L).id)
+        assertEquals("When Do Not Disturb is on", ModeResolver.describe(data.modes.first { it.id == "quiet" }))
+    }
+
+    @Test fun mostUsedRowKeepsAppsInPlace() {
+        // B stays in the top three, so it keeps slot two; C dropped out and D takes its slot.
+        assertEquals(listOf("A", "B", "D"), FrequentRow.update(listOf("A", "B", "C"), listOf("D", "B", "A", "C"), 3))
+        // Same top apps in a new order: nothing moves.
+        assertEquals(listOf("A", "B", "C"), FrequentRow.update(listOf("A", "B", "C"), listOf("C", "A", "B"), 3))
+        // Empty to start: fills in order of use.
+        assertEquals(listOf("X", "Y"), FrequentRow.update(emptyList(), listOf("X", "Y"), 4))
+        // A newly pinned app leaves the row and the next one fills the end.
+        assertEquals(listOf("A", "C", "D"), FrequentRow.shown(listOf("A", "B", "C"), listOf("A", "C", "D"), setOf("B"), setOf("A", "B", "C", "D"), 3))
+        val data = LauncherData(usage = mapOf("a" to 3, "b" to 9, "h" to 20, "gone" to 50), hidden = setOf("h"))
+        assertEquals(listOf("b", "a"), FrequentRow.ranking(data, emptySet(), setOf("a", "b", "h")))
     }
 
     @Test fun oldOrPartialFilesStillLoad() {
@@ -53,6 +133,13 @@ class DataTest {
         assertEquals("Will", back.settings.name)
         assertTrue(back.modes.isNotEmpty())
         assertEquals(TriggerKind.MANUAL, back.modes.first().trigger)
+    }
+
+    @Test fun olderFilesGetTheNewKeyboardDefault() {
+        val old = launcherDataFromJson(JSONObject("""{"format":1,"settings":{"keyboardOnOpen":true}}"""))
+        assertFalse(old.settings.keyboardOnOpen)
+        val current = launcherDataFromJson(JSONObject("""{"format":2,"settings":{"keyboardOnOpen":true}}"""))
+        assertTrue(current.settings.keyboardOnOpen)
     }
 
     @Test fun modeWindows() {

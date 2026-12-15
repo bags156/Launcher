@@ -25,16 +25,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.bags156.launcher.data.AppEntry
-import dev.bags156.launcher.data.AppsDisplay
 import dev.bags156.launcher.data.BackgroundKind
 import dev.bags156.launcher.data.Block
-import dev.bags156.launcher.data.BlockSize
+import dev.bags156.launcher.data.Background
+import dev.bags156.launcher.system.Backgrounds
 import dev.bags156.launcher.data.BlockType
 import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.data.Profile
 import dev.bags156.launcher.data.newId
 import dev.bags156.launcher.search.SearchFilter
 import dev.bags156.launcher.system.Bluetooth
+import dev.bags156.launcher.system.Dnd
 import dev.bags156.launcher.system.Media
 import dev.bags156.launcher.ui.Actions
 import dev.bags156.launcher.ui.LauncherRoot
@@ -48,6 +49,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import java.time.LocalDateTime
 
 class MainActivity : ComponentActivity() {
@@ -91,8 +94,8 @@ class MainActivity : ComponentActivity() {
         // Window: wallpaper shows through only when a mode asks for it; the status bar follows Look.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(app.store.state, Bluetooth.connected) { data, bt ->
-                    val mode = ModeResolver.resolve(data, LocalDateTime.now(), bt)
+                combine(app.store.state, Bluetooth.connected, Dnd.since) { data, bt, dnd ->
+                    val mode = ModeResolver.resolve(data, LocalDateTime.now(), bt, dnd)
                     Pair(data.backgroundOf(mode).kind == BackgroundKind.WALLPAPER, data.settings.showStatusBar)
                 }.distinctUntilChanged().collect { (wallpaper, statusBar) ->
                     window.setBackgroundDrawable(ColorDrawable(if (wallpaper) Color.TRANSPARENT else Color.BLACK))
@@ -106,12 +109,28 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // Icons for the drawer load in the background shortly after start.
+        lifecycleScope.launch {
+            val list = app.apps.apps.first { it.isNotEmpty() }
+            delay(900)
+            val s = app.store.data.settings
+            val sorted = list.filter { it.key !in app.store.data.hidden }
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { app.store.data.labelOf(it.key, it.label) })
+            app.apps.prewarm(sorted, s.iconStyle, s.accent.toInt())
+        }
+
         // First run: fill the dock with the phone, messages, browser and camera you already use.
         lifecycleScope.launch {
             app.apps.apps.map { it.isNotEmpty() }.distinctUntilChanged().collect { ready ->
                 if (ready && !app.store.data.dockSeeded) seedDock(app.apps.apps.value)
             }
         }
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        // Coming back from an app: the home screen settles in.
+        if (ui.page == Page.HOME && ui.sheet == null) ui.homeEntered++
     }
 
     override fun onStart() {
@@ -130,6 +149,8 @@ class MainActivity : ComponentActivity() {
         app.apps.scheduleRefresh()
         Bluetooth.start(this)
         Media.start(this)
+        Dnd.refresh(this)
+        if (app.store.data.frequent.isEmpty()) app.refreshFrequentRow()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -197,7 +218,7 @@ class MainActivity : ComponentActivity() {
         val density = resources.displayMetrics.density
         val height = ((info?.minHeight ?: 300) / density).toInt().coerceIn(110, 360)
         val data = app.store.data
-        val mode = ModeResolver.resolve(data, LocalDateTime.now(), Bluetooth.connected.value)
+        val mode = ModeResolver.resolve(data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value)
         app.store.updateMode(mode.id) { it.copy(blocks = it.blocks + Block(id = newId(), type = BlockType.WIDGET, widgetId = id, heightDp = height)) }
         pendingWidgetId = -1
         ui.toast("Widget added. Long-press it to move it.")
@@ -223,7 +244,7 @@ class MainActivity : ComponentActivity() {
         ).distinct()
         val dock = wanted.mapNotNull { pkg -> apps.firstOrNull { it.pkg == pkg && it.profile == Profile.PERSONAL }?.key }
         app.store.update { d ->
-            d.copy(dockSeeded = true, modes = d.modes.map { m -> if (m.dock.isEmpty()) m.copy(dock = dock) else m })
+            d.copy(dockSeeded = true, modes = d.modes.map { m -> if (m.dock.isEmpty() && !m.minimal) m.copy(dock = dock) else m })
         }
     }
 
@@ -238,28 +259,58 @@ object Demo {
     fun apply(activity: MainActivity, app: LauncherApp, ui: UiState, intent: Intent) {
         val apps = app.apps.apps.value
         fun key(vararg pkgs: String) = pkgs.firstNotNullOfOrNull { p -> apps.firstOrNull { it.pkg == p }?.key }
-        val dock = listOfNotNull(
+        val first4 = listOfNotNull(
             key("com.google.android.dialer", "com.android.dialer"),
             key("com.google.android.apps.messaging", "com.android.messaging"),
             key("com.android.chrome"),
             key("com.android.camera2", "com.google.android.GoogleCamera"),
         )
-        val folder = apps.take(6).map { it.key }
+        // Two rows of pinned apps, and a few others used often enough to fill the most-used row.
+        val others = apps.map { it.key }.filterNot { it in first4 }
+        val dock = first4 + others.take(8 - first4.size)
+        val used = others.drop(8 - first4.size).take(6)
         app.store.update { d ->
             val first = d.modes.first()
             val blocks = listOf(
                 Block(id = newId(), type = BlockType.CLOCK),
                 Block(id = newId(), type = BlockType.NOTE, title = "Today", text = "- [x] Coffee beans\n- [ ] Review Part 1 notes\n- [ ] Return library book"),
-                Block(id = newId(), type = BlockType.APPS, title = "Tools", apps = folder, display = AppsDisplay.FOLDER, size = BlockSize.HALF),
-                Block(id = newId(), type = BlockType.APPS, title = "Media", apps = apps.drop(6).take(4).map { it.key }, display = AppsDisplay.FOLDER, size = BlockSize.HALF),
-                Block(id = newId(), type = BlockType.FREQUENT, title = "Frequent"),
             )
             d.copy(
                 settings = d.settings.copy(onboarded = true, name = "Will"),
                 modes = listOf(first.copy(blocks = blocks, dock = dock)) + d.modes.drop(1).map { if (it.id == "study") it.copy(enabled = true) else it },
-                usage = apps.drop(2).take(5).mapIndexed { i, a -> a.key to (20 - i * 3) }.toMap(),
+                usage = used.mapIndexed { i, k -> k to (30 - i * 4) }.toMap() + (dock.firstOrNull()?.let { mapOf(it to 50) } ?: emptyMap()),
+                frequent = emptyList(),
+                drawerFavorites = others.drop(8).take(3),
+                tags = buildMap {
+                    listOfNotNull(key("com.google.android.gm"), key("com.google.android.calendar"), key("com.google.android.apps.docs"))
+                        .forEach { put(it, setOf("Work")) }
+                    listOfNotNull(key("com.google.android.youtube"), key("com.google.android.apps.photos"), key("com.google.android.apps.youtube.music"))
+                        .forEach { put(it, setOf("Fun")) }
+                },
+                manualMode = "",
                 dockSeeded = true,
             )
+        }
+        // A painted dusk landscape stands in for your photo on the test emulator.
+        when (intent.getStringExtra("background")) {
+            "photo" -> {
+                val name = "demo-dusk.jpg"
+                val file = Backgrounds.file(activity, name)
+                if (!file.exists()) file.outputStream().use { DemoPhoto.paint(1080, 2400).compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+                val color = Backgrounds.load(activity, name)?.let { Backgrounds.accentFrom(it) }
+                app.store.update { d ->
+                    d.copy(
+                        modes = d.modes.mapIndexed { i, m -> if (i == 0) m.copy(background = Background(BackgroundKind.PHOTO, name, dim = 30)) else m },
+                        settings = d.settings.copy(glassHint = true, accentFromPhoto = color != null, accent = color?.let { it.toLong() and 0xFFFFFFFFL } ?: d.settings.accent),
+                    )
+                }
+            }
+            "black" -> app.store.update { d ->
+                d.copy(
+                    modes = d.modes.mapIndexed { i, m -> if (i == 0) m.copy(background = Background()) else m },
+                    settings = d.settings.copy(glassHint = false, accentFromPhoto = false, accent = 0xFF8AB4FF),
+                )
+            }
         }
         when (intent.getStringExtra("screen")) {
             "look" -> ui.page = Page.LOOK
@@ -267,7 +318,12 @@ object Demo {
             "gestures" -> ui.page = Page.GESTURES
             "settings" -> ui.page = Page.SETTINGS
             "onboarding" -> ui.page = Page.ONBOARDING
-            "edit" -> { ui.page = Page.HOME; ui.editing = true }
+            "edit" -> {
+                ui.page = Page.HOME
+                ui.editing = true
+                ui.selectedBlock = if (intent.getBooleanExtra("select", false))
+                    app.store.data.modes.first().blocks.firstOrNull { it.type == BlockType.NOTE }?.id else null
+            }
             "drawer" -> { ui.page = Page.HOME; ui.drawerRequested++ }
             "search" -> {
                 ui.page = Page.HOME
@@ -278,5 +334,55 @@ object Demo {
             else -> ui.page = Page.HOME
         }
         @Suppress("UNUSED_VARIABLE") val unused = activity
+    }
+}
+
+/** Paints a dusk landscape: sky gradient, low sun, layered hills, a lake. Debug screenshots only. */
+private object DemoPhoto {
+    fun paint(w: Int, h: Int): android.graphics.Bitmap {
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.shader = android.graphics.LinearGradient(0f, 0f, 0f, h * 0.62f,
+            intArrayOf(0xFF0B1630.toInt(), 0xFF27305E.toInt(), 0xFF7A4A7A.toInt(), 0xFFE0876A.toInt(), 0xFFF4C27A.toInt()),
+            floatArrayOf(0f, 0.3f, 0.6f, 0.86f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        p.shader = android.graphics.RadialGradient(w * 0.62f, h * 0.55f, w * 0.55f,
+            intArrayOf(0xCCFFE2A8.toInt(), 0x33FFB37A, 0x00FFB37A), floatArrayOf(0f, 0.35f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        p.shader = null
+        p.color = 0xFFFFE9C2.toInt()
+        c.drawCircle(w * 0.62f, h * 0.555f, w * 0.07f, p)
+        fun hill(base: Float, amp: Float, phase: Float, color: Int) {
+            val path = android.graphics.Path()
+            path.moveTo(0f, h.toFloat())
+            var x = 0f
+            while (x <= w) {
+                val y = base + amp * kotlin.math.sin((x / w) * 6.1f + phase) + amp * 0.45f * kotlin.math.sin((x / w) * 13.7f + phase * 2f)
+                path.lineTo(x, y)
+                x += 8f
+            }
+            path.lineTo(w.toFloat(), h.toFloat())
+            path.close()
+            p.color = color
+            c.drawPath(path, p)
+        }
+        hill(h * 0.56f, h * 0.018f, 0.4f, 0xFF8A5A78.toInt())
+        hill(h * 0.6f, h * 0.022f, 2.1f, 0xFF4E3A62.toInt())
+        // Lake, reflecting the sky.
+        p.shader = android.graphics.LinearGradient(0f, h * 0.64f, 0f, h * 0.78f,
+            intArrayOf(0xFFB97A7A.toInt(), 0xFF3A3358.toInt()), null, android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, h * 0.635f, w.toFloat(), h * 0.8f, p)
+        p.shader = null
+        p.color = 0x66FFE2A8
+        var y = h * 0.645f
+        while (y < h * 0.72f) {
+            val half = w * 0.06f * (1f - (y - h * 0.645f) / (h * 0.08f))
+            c.drawRect(w * 0.62f - half, y, w * 0.62f + half, y + 4f, p)
+            y += 14f
+        }
+        hill(h * 0.74f, h * 0.02f, 4.2f, 0xFF231C33.toInt())
+        hill(h * 0.82f, h * 0.03f, 1.3f, 0xFF120E1C.toInt())
+        return bmp
     }
 }

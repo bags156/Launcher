@@ -29,6 +29,7 @@ class DrawerProgress(private val scope: CoroutineScope) {
     fun dragBy(delta: Float) = snap(value + delta)
 
     fun animateTo(to: Float, velocity: Float = 0f, onEnd: (() -> Unit)? = null) {
+        debugLog { "drawer animateTo $to from $value v=$velocity" }
         job?.cancel()
         target = to
         val start = value

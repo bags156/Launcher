@@ -85,6 +85,18 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import dev.bags156.launcher.data.FrequentRow
+import dev.bags156.launcher.data.DrawerFavorites
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.sp
 import dev.bags156.launcher.data.AppEntry
 import dev.bags156.launcher.data.LauncherData
@@ -131,17 +143,19 @@ fun Drawer(
     val settings = data.settings
     val accent = LocalAccent.current
 
-    // Keyboard up as soon as the drawer settles open, for type-to-launch.
+    // The keyboard comes up when the drawer lands, if you opened it from the dock's search button
+    // (or turned on "Keyboard opens with the drawer").
     // Only state reads here, so this recomposes the moment the spring lands.
     val settled = progress.value >= 0.999f && progress.target >= 1f
     LaunchedEffect(settled) {
-        if (settled && settings.keyboardOnOpen) {
+        if (settled && (settings.keyboardOnOpen || ui.searchWithKeyboard)) {
             runCatching { focus.requestFocus() }
             keyboard?.show()
         }
         if (!settled && progress.target < 0.5f) {
             focusManager.clearFocus()
             keyboard?.hide()
+            ui.searchWithKeyboard = false
         }
     }
 
@@ -218,18 +232,31 @@ fun Drawer(
         Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .imePadding()
     ) {
-        // Search field
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (ui.query.isNotEmpty()) SearchResultsList(results, data, apps, dots, ui, actions, closeConnection)
+            else AllApps(visible, data, mode, dots, allowed != null, ui, actions, closeConnection) { progress.value }
+        }
+        if (ui.query.isNotEmpty()) {
+            Row(
+                Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SearchFilter.entries.forEach { f ->
+                    Chip(f.label, ui.filter == f) { Haptics.tick(view); ui.filter = f }
+                }
+            }
+        }
+        // Search field, at the bottom where your thumb is.
         Row(
             Modifier
                 .padding(horizontal = 16.dp)
-                .padding(top = 12.dp)
+                .padding(top = 10.dp, bottom = 12.dp)
                 .fillMaxWidth()
-                .height(52.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(Ink.Tile)
-                .border(1.dp, Ink.Line2, RoundedCornerShape(26.dp))
+                .height(56.dp)
+                .glass(RoundedCornerShape(28.dp), weight = 1.3f)
                 .padding(start = 18.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -252,7 +279,7 @@ fun Drawer(
                 )
                 if (ui.query.isEmpty()) Text(
                     if (allowed != null) "Search ${mode.name.lowercase()} apps" else "Search apps, people, settings…",
-                    style = Type.body.copy(fontSize = 17.sp, color = Ink.Ghost),
+                    style = Type.body.copy(fontSize = 17.sp, color = if (LocalOnPhoto.current) Ink.Muted else Ink.Ghost),
                 )
             }
             if (ui.query.isNotEmpty()) {
@@ -270,19 +297,6 @@ fun Drawer(
             }
         }
 
-        if (ui.query.isNotEmpty()) {
-            Row(
-                Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SearchFilter.entries.forEach { f ->
-                    Chip(f.label, ui.filter == f) { Haptics.tick(view); ui.filter = f }
-                }
-            }
-            SearchResultsList(results, data, apps, dots, ui, actions, closeConnection)
-        } else {
-            AllApps(visible, data, mode, dots, allowed != null, ui, actions, closeConnection) { progress.value }
-        }
     }
 }
 
@@ -333,18 +347,38 @@ private fun AllApps(
         sections.forEach { s -> map[s.key] = i; i += 1 + s.apps.size }
         map
     }
-    val frequent = remember(data.usage, apps) {
-        data.usage.entries.sortedByDescending { it.value }.mapNotNull { e -> apps.firstOrNull { it.key == e.key } }.take(columns)
+    // The minimal look lists names only, one per line.
+    val textOnly = mode.minimal
+    val byKey = remember(apps) { apps.associateBy { it.key } }
+    // Favorites: yours first, then (optionally) apps you use often that aren't already on the home screen.
+    val favorites = remember(data, mode.id, apps, textOnly, focusOn) {
+        if (textOnly || focusOn) emptyList() else {
+            val installed = byKey.keys
+            val pinned = data.pinnedOf(mode).toSet()
+            val homeRow = if (data.settings.frequentRow)
+                FrequentRow.shown(data.frequent, FrequentRow.ranking(data, pinned, installed), pinned, installed, columns) else emptyList()
+            DrawerFavorites.shown(data, pinned + homeRow, installed, data.favoritesLimit())
+        }
     }
+    val favoriteKeys = favorites
+    val tags = remember(data.tags, textOnly, focusOn) { if (textOnly || focusOn) emptyList() else data.allTags() }
+    val tag = ui.drawerTag?.takeIf { it in tags }
+    val tagged = remember(tag, apps, data.tags, data.renames) {
+        if (tag == null) emptyList()
+        else apps.filter { tag in data.tags[it.key].orEmpty() }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { data.labelOf(it.key, it.label) })
+    }
+    val drag = remember { FavoriteDrag() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    val accent = LocalAccent.current
+    val onPhoto = LocalOnPhoto.current
 
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
+            columns = GridCells.Fixed(if (textOnly) 1 else columns),
             state = grid,
-            contentPadding = PaddingValues(start = 12.dp, end = 34.dp, top = 14.dp, bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(start = if (textOnly) 20.dp else 12.dp, end = 34.dp, top = 14.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (textOnly) 2.dp else 18.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(connection)
@@ -355,8 +389,7 @@ private fun AllApps(
             if (focusOn) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "focus") {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.Surface)
-                            .border(1.dp, Ink.Line, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         LineIcon(Glyph.mode(mode.icon), size = 18.dp, color = LocalAccent.current)
@@ -366,30 +399,78 @@ private fun AllApps(
                     }
                 }
             }
-            if (frequent.isNotEmpty() && !focusOn) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "freqLabel") { SectionLabel("Frequent") }
-                frequent.forEach { app ->
-                    item(key = "f_" + app.key) {
-                        DrawerIcon(app, data, dots, ui, actions, progress, Modifier.animateItem())
+            // Your tags, as chips: one tap shows just that tag's apps.
+            if (tags.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "tags") {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        tags.forEach { t ->
+                            Chip(t, selected = t == tag, icon = Glyph.tag) {
+                                Haptics.tick(view)
+                                ui.drawerTag = if (t == tag) null else t
+                                scope.launch { grid.scrollToItem(0) }
+                            }
+                        }
                     }
                 }
             }
-            sections.forEach { section ->
-                item(span = { GridItemSpan(maxLineSpan) }, key = "h_" + section.key) {
-                    Text(section.label, style = Type.label.copy(color = Ink.Ghost), modifier = Modifier.padding(start = 10.dp, top = 6.dp))
+            if (tag != null) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "tagLabel") {
+                    Text(tag.uppercase(), style = Type.label.copy(color = if (onPhoto) Ink.Muted else Ink.Ghost),
+                        modifier = Modifier.padding(start = 10.dp, top = 6.dp))
                 }
-                section.apps.forEach { app ->
-                    item(key = app.key) { DrawerIcon(app, data, dots, ui, actions, progress, Modifier.animateItem()) }
+                tagged.forEach { app ->
+                    item(key = "t_" + app.key) { DrawerIcon(app, data, dots, ui, actions, progress, Modifier.animateItem()) }
+                }
+                if (tagged.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "tagEmpty") {
+                    Text("No apps with this tag yet. Long-press an app › Tags.", style = Type.small, modifier = Modifier.padding(start = 10.dp))
+                }
+            } else {
+                if (favorites.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "favLabel") {
+                        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("FAVORITES", style = Type.label.copy(color = if (onPhoto) Ink.Text2 else Ink.Faint), modifier = Modifier.weight(1f))
+                            Text("Edit", style = Type.small.copy(color = accent, fontWeight = FontWeight.Medium),
+                                modifier = Modifier.semantics { contentDescription = "Edit favorites" }
+                                    .tap(label = "Edit favorites") { ui.sheet = Sheet.PickApps(PickPurpose.DrawerFavorites) })
+                        }
+                    }
+                    favorites.forEachIndexed { i, key ->
+                        val app = byKey[key] ?: return@forEachIndexed
+                        item(key = "fav_" + key) {
+                            FavoriteCell(app, data, dots, ui, actions, progress, drag, favoriteKeys, Modifier.animateItem()) { moved, target ->
+                                Haptics.confirm(view)
+                                actions.store.update { d ->
+                                    d.copy(drawerFavorites = DrawerFavorites.move(favoriteKeys, d.drawerFavorites, moved, target))
+                                }
+                            }
+                        }
+                    }
+                }
+                sections.forEach { section ->
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "h_" + section.key) {
+                        Text(section.label, style = Type.label.copy(color = if (onPhoto) Ink.Muted else Ink.Ghost),
+                            modifier = Modifier.padding(start = 10.dp, top = 6.dp))
+                    }
+                    section.apps.forEach { app ->
+                        item(key = app.key) {
+                            if (textOnly) DrawerName(app, data, ui, actions, progress, Modifier.animateItem())
+                            else DrawerIcon(app, data, dots, ui, actions, progress, Modifier.animateItem())
+                        }
+                    }
                 }
             }
         }
 
         // Letter scrubber on the right edge, with a tick under your thumb at each letter.
         val letters = sections.map { it.key }.filter { it.length == 1 }
-        if (letters.size > 4) {
+        if (letters.size > 4 && tag == null) {
             var current by remember { mutableStateOf("") }
             var height by remember { mutableIntStateOf(1) }
-            val offset = (if (frequent.isNotEmpty() && !focusOn) 1 + frequent.size else 0) + (if (focusOn) 1 else 0)
+            // Items above A to Z: the focus note, the tag chips, and the favorites with their label.
+            val offset = (if (focusOn) 1 else 0) + (if (tags.isNotEmpty()) 1 else 0) + (if (favorites.isNotEmpty()) 1 + favorites.size else 0)
             fun jump(y: Float) {
                 val i = ((y / height) * letters.size).toInt().coerceIn(0, letters.size - 1)
                 val letter = letters[i]
@@ -483,6 +564,129 @@ private fun DrawerIcon(
     }
 }
 
+/** Which favorite is being dragged, how far, and the favorite it's over. */
+private class FavoriteDrag {
+    var key by mutableStateOf<String?>(null)
+    var offset by mutableStateOf(Offset.Zero)
+    var over by mutableStateOf<String?>(null)
+    val bounds = androidx.compose.runtime.mutableStateMapOf<String, Rect>()
+}
+
+/**
+ * A favorite in the drawer. Tap opens it. Hold: let go for its menu, or keep moving to drag it to
+ * another spot among your favorites.
+ */
+@Composable
+private fun FavoriteCell(
+    app: AppEntry,
+    data: LauncherData,
+    dots: Set<String>,
+    ui: UiState,
+    actions: Actions,
+    progress: () -> Float,
+    drag: FavoriteDrag,
+    order: List<String>,
+    modifier: Modifier = Modifier,
+    onMove: (key: String, target: Int) -> Unit,
+) {
+    val view = LocalView.current
+    val accent = LocalAccent.current
+    val currentOrder by rememberUpdatedState(order)
+    val dragging = drag.key == app.key
+    val over = drag.key != null && drag.over == app.key
+    Box(
+        modifier
+            .fillMaxWidth()
+            .zIndex(if (dragging) 2f else 0f)
+            .onGloballyPositioned { drag.bounds[app.key] = it.boundsInRoot() }
+            .pointerInput(app.key) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (!awaitStill(down)) return@awaitEachGesture
+                    Haptics.press(view)
+                    // From here the gesture is the favorite's: nothing below it taps or scrolls.
+                    var moved = false
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        change.consume()
+                        if (!change.pressed) break
+                        if (!moved && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                            moved = true
+                            drag.key = app.key
+                        }
+                        if (moved) {
+                            drag.offset = change.position - down.position
+                            val at = (drag.bounds[app.key]?.topLeft ?: Offset.Zero) + change.position
+                            val target = currentOrder.firstOrNull { k -> k != app.key && drag.bounds[k]?.contains(at) == true }
+                            if (target != drag.over) { drag.over = target; if (target != null) Haptics.tick(view) }
+                        }
+                    }
+                    if (moved) {
+                        val target = drag.over
+                        drag.key = null
+                        drag.offset = Offset.Zero
+                        drag.over = null
+                        if (target != null) onMove(app.key, currentOrder.indexOf(target))
+                    } else {
+                        ui.sheet = Sheet.AppMenu(app.key)
+                    }
+                }
+            }
+            .graphicsLayer {
+                val p = progress()
+                alpha = (p * 1.6f - 0.4f).coerceIn(0f, 1f)
+                if (dragging) {
+                    translationX = drag.offset.x
+                    translationY = drag.offset.y
+                    scaleX = 1.12f; scaleY = 1.12f
+                }
+            },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        if (over) Box(Modifier.size(60.dp).clip(RoundedCornerShape(18.dp)).background(accent.copy(alpha = 0.18f)))
+        AppIcon(
+            app, data.labelOf(app.key, app.label), 52.dp, data.settings.iconStyle,
+            showLabel = data.settings.showLabels,
+            dot = data.settings.notificationDots && app.pkg in dots,
+        ) { bounds -> actions.launch(app, bounds) }
+    }
+}
+
+/** True once the finger has stayed put for a long-press; false if it lifted or moved first. */
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.awaitStill(
+    down: androidx.compose.ui.input.pointer.PointerInputChange,
+): Boolean {
+    val result = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        var still = true
+        while (still) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val c = event.changes.firstOrNull { it.id == down.id }
+            still = c != null && c.pressed && (c.position - down.position).getDistance() <= viewConfiguration.touchSlop
+        }
+        false
+    }
+    return result == null
+}
+
+/** One app in the minimal drawer: its name, nothing else. */
+@Composable
+private fun DrawerName(app: AppEntry, data: LauncherData, ui: UiState, actions: Actions, progress: () -> Float, modifier: Modifier = Modifier) {
+    val label = data.labelOf(app.key, app.label)
+    Text(
+        label,
+        style = Type.body.copy(fontSize = 22.sp, fontWeight = FontWeight.Light, color = Ink.Text),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = (progress() * 1.6f - 0.4f).coerceIn(0f, 1f) }
+            .semantics { contentDescription = label }
+            .tap(onLongClick = { ui.sheet = Sheet.AppMenu(app.key) }, label = label) { actions.launch(app, null) }
+            .padding(vertical = 9.dp),
+    )
+}
+
 /* -------------------------------------------------------------- Results -------------------------------------------------------------- */
 
 @Composable
@@ -502,8 +706,8 @@ private fun SearchResultsList(
     var topUsed = false
     LazyColumn(
         state = list,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
         modifier = Modifier.fillMaxSize().nestedScroll(connection),
     ) {
         r.calc?.let { c ->
@@ -654,9 +858,10 @@ private fun ResultRow(icon: String, title: String, subtitle: String? = null, hig
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (subtle) Color.Transparent else Ink.Surface)
-            .border(1.dp, if (highlight) accent.dim() else if (subtle) Color.Transparent else Ink.Line, RoundedCornerShape(20.dp))
+            .then(
+                if (subtle) Modifier.clip(RoundedCornerShape(20.dp))
+                else Modifier.glass(RoundedCornerShape(20.dp), edgeColor = if (highlight) accent.dim(0.7f) else null)
+            )
             .tap(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = if (subtitle != null) 11.dp else 15.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -685,9 +890,7 @@ private fun ContactRow(c: dev.bags156.launcher.search.ContactHit, actions: Actio
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Ink.Surface)
-            .border(1.dp, Ink.Line, RoundedCornerShape(20.dp))
+            .glass(RoundedCornerShape(20.dp))
             .tap { actions.open(Intent(Intent.ACTION_VIEW, c.lookupUri)) }
             .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

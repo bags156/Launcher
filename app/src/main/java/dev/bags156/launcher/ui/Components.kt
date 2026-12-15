@@ -125,21 +125,19 @@ fun Modifier.tap(onLongClick: (() -> Unit)? = null, label: String? = null, onCli
             )
     }
 
+/** A card: frosted glass over your photo, translucent over the wallpaper, solid on pure black. */
 @Composable
 fun Card(
     modifier: Modifier = Modifier,
-    glass: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") glass: Boolean = false,
     corner: Dp = 24.dp,
     border: Color? = null,
     padding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(corner)
     Column(
         modifier
-            .clip(shape)
-            .background(if (glass) Ink.Glass else Ink.Surface)
-            .border(1.dp, border ?: if (glass) Ink.GlassLine else Ink.Line, shape)
+            .glass(RoundedCornerShape(corner), edgeColor = border)
             .padding(padding),
         content = content,
     )
@@ -147,7 +145,9 @@ fun Card(
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), style = Type.label, modifier = modifier.padding(start = 4.dp, bottom = 10.dp))
+    val onPhoto = LocalOnPhoto.current
+    Text(text.uppercase(), style = Type.label.copy(color = if (onPhoto) Ink.Text2 else Ink.Faint).onPhoto(onPhoto),
+        modifier = modifier.padding(start = 4.dp, bottom = 10.dp))
 }
 
 @Composable
@@ -198,9 +198,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
         modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(Ink.Surface)
-            .border(1.dp, Ink.Line, RoundedCornerShape(22.dp))
+            .glass(RoundedCornerShape(22.dp))
             .padding(3.dp)
     ) {
         options.forEach { (value, label) ->
@@ -259,7 +257,6 @@ fun PageScaffold(title: String, onBack: () -> Unit, subtitle: String? = null, co
     Column(
         Modifier
             .fillMaxSize()
-            .background(Ink.Black)
             .statusBarsPadding()
     ) {
         Row(
@@ -334,9 +331,7 @@ fun TextInput(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Ink.Surface)
-                    .border(1.dp, Ink.Line2, RoundedCornerShape(18.dp))
+                    .glass(RoundedCornerShape(18.dp), weight = 1.3f)
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 if (value.isEmpty()) Text(placeholder, style = style.copy(color = Ink.Ghost))
@@ -395,7 +390,7 @@ fun LauncherSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
-        containerColor = Color(0xFF0F0F0F),
+        containerColor = if (LocalOnPhoto.current) Color(0xF0101012) else Color(0xFF0F0F0F),
         scrimColor = Color(0x99000000),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
@@ -511,7 +506,7 @@ fun AppIcon(
         if (showLabel) {
             Text(
                 label,
-                style = Type.tiny.copy(color = labelColor, fontSize = 12.sp),
+                style = Type.tiny.copy(color = if (LocalOnPhoto.current) Ink.Text else labelColor, fontSize = 12.sp).onPhoto(LocalOnPhoto.current),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,

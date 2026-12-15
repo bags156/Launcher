@@ -56,16 +56,99 @@ adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 shoot 00-first-run 6
 adb shell input keyevent KEYCODE_BACK
 
-demo --es screen home
-shoot 01-home 5
+demo --es screen home --es background black
+shoot 01-home-black-hint 5
+
+# Glass over a photo from here on.
+demo --es screen home --es background photo
+shoot 02-home-glass 5
 adb shell input keyevent KEYCODE_HOME
-shoot 02-home-after-home-key 3
+shoot 02b-home-after-home-key 3
 
 demo --es screen edit
 shoot 03-edit 4
+demo --es screen edit --ez select true
+shoot 03b-edit-selected 4
+demo --es screen edit
+sleep 2
+# Drag the first pinned app onto the fourth slot.
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+adb shell cat /sdcard/ui.xml > ui.xml
+PINS=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+try:
+    nodes = list(ET.parse("ui.xml").iter("node"))
+except ET.ParseError:
+    nodes = []
+names = [(n.get("content-desc") or "")[6:] for n in nodes if (n.get("content-desc") or "").startswith("Unpin ")]
+out = []
+for name in names:
+    for n in nodes:
+        if (n.get("content-desc") or "") == name:
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+            out.append(f"{(x1 + x2) // 2} {y1 + 70}")
+            break
+print(";".join(out[:4]))
+PY
+)
+echo "pinned: $PINS"
+FROM=${PINS%%;*}; TO=${PINS##*;}
+if [ -n "$FROM" ] && [ "$FROM" != "$TO" ]; then
+  FX=${FROM% *}; FY=${FROM#* }; TX=${TO% *}; TY=${TO#* }
+  adb shell input motionevent DOWN $FX $FY
+  for step in 1 2 3 4 5 6 7 8 9 10; do
+    adb shell input motionevent MOVE $((FX + (TX - FX) * step / 10)) $((FY + (TY - FY) * step / 10 - 20))
+  done
+  shoot 03c-pin-dragging 0
+  adb shell input motionevent UP $TX $((TY - 20))
+  shoot 03d-pin-dropped 2
+  adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout-after-pin-drag.txt" 2>&1 || true
+fi
 
 demo --es screen drawer
 shoot 04-drawer 4
+# Drawer favorites: hold the first one and drag it onto the third; then hold and let go for its menu.
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+adb shell cat /sdcard/ui.xml > ui.xml
+FAVS=$(python3 - <<'PY'
+import json, re, subprocess, xml.etree.ElementTree as ET
+try:
+    nodes = list(ET.parse("ui.xml").iter("node"))
+except ET.ParseError:
+    nodes = []
+# Favorites come right after the FAVORITES label, before the first letter header.
+seen, out = False, []
+for n in nodes:
+    t = n.get("text") or ""
+    if t == "FAVORITES": seen = True; continue
+    if seen and re.fullmatch(r"[A-Z#]", t): break
+    d = n.get("content-desc") or ""
+    if seen and d and d != "Edit favorites":
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        out.append(f"{(x1 + x2) // 2} {y1 + 70}")
+print(";".join(out[:3]))
+PY
+)
+echo "favorites: $FAVS"
+cp ui.xml "$OUT/ui-drawer.xml" || true
+F1=$(echo "$FAVS" | cut -d';' -f1); F3=$(echo "$FAVS" | cut -d';' -f3)
+if [ -n "$F1" ] && [ -n "$F3" ]; then
+  AX=${F1% *}; AY=${F1#* }; BX=${F3% *}; BY=${F3#* }
+  adb shell input motionevent DOWN $AX $AY
+  sleep 1.0
+  for step in 1 2 3 4 5 6 7 8; do adb shell input motionevent MOVE $((AX + (BX - AX) * step / 8)) $((AY + (BY - AY) * step / 8)); done
+  shoot 04b-favorite-dragging 0
+  adb shell input motionevent UP $BX $BY
+  shoot 04c-favorite-dropped 2
+  adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout-after-favorite-drag.txt" 2>&1 || true
+  adb shell input swipe $AX $AY $AX $AY 900
+  shoot 04d-favorite-menu 2
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+fi
+tap_text "Work"
+shoot 04e-drawer-tag 2
+tap_text "Work"
+sleep 1
 adb shell input keyevent KEYCODE_BACK
 sleep 1
 
@@ -94,6 +177,11 @@ demo --es screen settings
 shoot 13-settings 4
 demo --es screen onboarding
 shoot 14-onboarding 4
+tap_text "Get started"; sleep 1
+tap_text "Continue"; sleep 1
+tap_text "Continue"; sleep 1
+shoot 14b-onboarding-photo 3
+adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK
 
 # Real gestures on the real home screen.
 SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
@@ -101,17 +189,67 @@ W=${SIZE%x*}; H=${SIZE#*x}
 demo --es screen home
 sleep 3
 adb shell input keyevent KEYCODE_HOME; sleep 2
-# Swipe up from the empty middle: the drawer should open.
-adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 30 / 100)) 250
+# Swipe up from the empty middle: the drawer should open, without the keyboard.
+adb logcat -c || true
+X=$((W / 2)); Y=$((H * 75 / 100))
+adb shell input motionevent DOWN $X $Y
+for step in 1 2 3 4 5 6; do adb shell input motionevent MOVE $X $((Y - step * 60)); done
+shoot 15a-swipe-midway 0
+for step in 7 8 9 10 11 12 13 14 15 16 17 18; do adb shell input motionevent MOVE $X $((Y - step * 60)); done
+adb shell input motionevent UP $X $((Y - 18 * 60))
 shoot 15-swipe-up-drawer 3
-# Pull down at the top of the list: it should close (Back first only hides the keyboard).
-adb shell input keyevent KEYCODE_BACK; sleep 1
-adb shell input swipe $((W / 2)) $((H * 35 / 100)) $((W / 2)) $((H * 85 / 100)) 300
+adb logcat -d -s LauncherGestures > "$OUT/gestures-slow.txt" || true
+adb shell input keyevent KEYCODE_HOME; sleep 2
+# The same, fast.
+adb logcat -c || true
+adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 30 / 100)) 250
+shoot 15b-fast-swipe-drawer 3
+adb logcat -d -s LauncherGestures > "$OUT/gestures-fast.txt" || true
+# Pull down at the top of the list: it should close.
+adb shell input swipe $((W / 2)) $((H * 25 / 100)) $((W / 2)) $((H * 85 / 100)) 300
 shoot 16-pulled-closed 3
 adb shell cmd statusbar collapse || true
 sleep 1
-# Long-press an empty spot: edit mode.
-adb shell input swipe $((W / 2)) $((H * 79 / 100)) $((W / 2 + 1)) $((H * 79 / 100 + 1)) 900
+# The dock's search button opens the drawer with the keyboard.
+tap_text "Search"
+shoot 16b-dock-search 3
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell input keyevent KEYCODE_HOME; sleep 2
+# Long-press the note and drag it up in one motion: it should move above the clock.
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+adb shell cat /sdcard/ui.xml > ui.xml
+POINT=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+try:
+    nodes = list(ET.parse("ui.xml").iter("node"))
+except ET.ParseError:
+    nodes = []
+for n in nodes:
+    t = (n.get("text") or "")
+    if "Coffee beans" in t:
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+)
+echo "note at: $POINT"
+if [ -n "$POINT" ]; then
+  X=${POINT% *}; Y=${POINT#* }
+  # Hold still past the long-press, then move: one continuous gesture.
+  adb logcat -c || true
+  adb shell input motionevent DOWN $X $Y
+  sleep 1.2
+  for step in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input motionevent MOVE $X $((Y - step * 40)); sleep 0.05; done
+  shoot 16c-dragging 0
+  adb shell input motionevent UP $X $((Y - 480))
+  shoot 16d-dropped 2
+  adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout-after-drag.txt" 2>&1 || true
+  adb logcat -d -s LauncherGestures > "$OUT/gestures-drag.txt" || true
+  tap_text "Done"
+  sleep 1
+fi
+# Long-press an empty spot (between the blocks and the app rows): edit mode.
+adb shell input swipe $((W / 2)) $((H * 52 / 100)) $((W / 2 + 1)) $((H * 52 / 100 + 1)) 900
 shoot 17-longpress-edit 2
 # Add a widget the way a person would: Add block, Android widget, pick one, allow it.
 tap_text "Add block"
@@ -137,10 +275,24 @@ tap_text "Done"
 shoot 22-home-with-widget 3
 adb shell input swipe $((W / 2)) $((H * 60 / 100)) $((W / 2)) $((H * 30 / 100)) 400
 shoot 22b-home-scrolled 2
+adb shell input keyevent KEYCODE_HOME; sleep 2
 # The mode menu from the chip at the top.
 tap_text "Everyday"
 shoot 23-mode-menu 3
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout.txt" 2>&1 || true
+
+# Do Not Disturb: the home screen should morph to the minimal look, and back when it's off.
+demo --es screen home
+sleep 2
+adb shell cmd notification set_dnd on
+shoot 24a-dnd-morphing 0
+shoot 24-dnd-minimal 3
+adb shell input swipe $((W / 2)) $((H * 60 / 100)) $((W / 2)) $((H * 25 / 100)) 400
+shoot 25-minimal-drawer 3
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell cmd notification set_dnd off
+shoot 26a-dnd-off-morphing 0
+shoot 26-dnd-off 3
 
 adb logcat -d -t 400 | grep -E "AndroidRuntime|FATAL|LauncherWidgets|ActivityTaskManager.*(launcher|deskclock)" > "$OUT/logcat.txt" || true

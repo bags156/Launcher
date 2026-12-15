@@ -187,7 +187,7 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
                 val selected = s.clockStyle == style
                 val border by animateColorAsState(if (selected) accent else Ink.Line, Motion.effects(), label = "clockBorder")
                 Column(
-                    Modifier.weight(1f).height(84.dp).clip(RoundedCornerShape(18.dp)).background(Ink.Surface).border(1.dp, border, RoundedCornerShape(18.dp))
+                    Modifier.weight(1f).height(84.dp).glass(RoundedCornerShape(18.dp), edgeColor = border)
                         .tap(label = "$label clock") { actions.store.updateSettings { it.copy(clockStyle = style) } },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
@@ -255,8 +255,36 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
         Text("Modes can have their own background: Modes › pick one › Background.", style = Type.tiny, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
 
         Spacer(Modifier.height(22.dp))
-        SectionLabel("App drawer")
-        SettingRow("Columns", "${s.columns} across") {
+        SectionLabel("Home apps")
+        SettingRow("Pinned rows", "Up to ${s.pinnedRows * s.columns} apps you choose") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StepButton(Glyph.minus, "Fewer rows") { actions.store.updateSettings { it.copy(pinnedRows = (it.pinnedRows - 1).coerceAtLeast(1)) } }
+                Text("${s.pinnedRows}", style = Type.body)
+                StepButton(Glyph.plus, "More rows") { actions.store.updateSettings { it.copy(pinnedRows = (it.pinnedRows + 1).coerceAtMost(3)) } }
+            }
+        }
+        SettingRow("Most-used row", "Your top apps under the pinned ones. Changes only while the screen is off.") {
+            Toggle(s.frequentRow, { v -> actions.store.updateSettings { it.copy(frequentRow = v) } }, "Most-used row")
+        }
+        SettingRow("Choose pinned apps", null, Glyph.apps, onClick = { actions.ui.sheet = Sheet.PickApps(PickPurpose.Dock) })
+
+        Spacer(Modifier.height(22.dp))
+        SectionLabel("Drawer favorites")
+        SettingRow("Rows", "Up to ${s.favoriteRows * s.columns} favorites above A to Z") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StepButton(Glyph.minus, "Fewer favorite rows") { actions.store.updateSettings { it.copy(favoriteRows = (it.favoriteRows - 1).coerceAtLeast(1)) } }
+                Text("${s.favoriteRows}", style = Type.body)
+                StepButton(Glyph.plus, "More favorite rows") { actions.store.updateSettings { it.copy(favoriteRows = (it.favoriteRows + 1).coerceAtMost(6)) } }
+            }
+        }
+        SettingRow("Fill with apps you use often", "Empty spots show your most used apps that aren't on the home screen") {
+            Toggle(s.favoritesAutoFill, { v -> actions.store.updateSettings { it.copy(favoritesAutoFill = v) } }, "Fill with apps you use often")
+        }
+        SettingRow("Choose drawer favorites", null, Glyph.star, onClick = { actions.ui.sheet = Sheet.PickApps(PickPurpose.DrawerFavorites) })
+
+        Spacer(Modifier.height(22.dp))
+        SectionLabel("Apps")
+        SettingRow("Columns", "${s.columns} across, on home and in the drawer") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StepButton(Glyph.minus, "Fewer columns") { actions.store.updateSettings { it.copy(columns = (it.columns - 1).coerceAtLeast(3)) } }
                 Text("${s.columns}", style = Type.body)
@@ -279,7 +307,7 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
 @Composable
 private fun StepButton(icon: String, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF181818)).border(1.dp, Ink.Line2, CircleShape).tap(label = label, onClick = onClick),
+        Modifier.size(36.dp).glass(CircleShape, weight = 1.3f).tap(label = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { LineIcon(icon, size = 15.dp, color = Ink.Text, stroke = 2f) }
 }
@@ -293,8 +321,8 @@ private fun ModesPage(data: LauncherData, current: Mode, ui: UiState, actions: A
         data.modes.forEachIndexed { i, m ->
             val now = m.id == current.id
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(22.dp)).background(Ink.Surface)
-                    .border(1.dp, if (now) accent.dim() else Ink.Line, RoundedCornerShape(22.dp))
+                Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                    .glass(RoundedCornerShape(22.dp), edgeColor = if (now) accent.dim() else null)
                     .tap { ui.editModeId = m.id; ui.page = Page.MODE_EDIT }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -309,7 +337,11 @@ private fun ModesPage(data: LauncherData, current: Mode, ui: UiState, actions: A
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(accent).padding(horizontal = 7.dp, vertical = 2.dp))
                     }
                     Text(if (i == 0) "When no other mode is on" else ModeResolver.describe(m), style = Type.tiny.copy(color = Ink.Text2))
-                    Text("${m.blocks.size} blocks" + if (m.focusApps.isNotEmpty()) " · ${m.focusApps.size} apps only" else "", style = Type.tiny)
+                    Text(
+                        (if (m.minimal) "Minimal" else if (m.blocks.size == 1) "1 block" else "${m.blocks.size} blocks") +
+                            if (m.focusApps.isNotEmpty()) " · ${m.focusApps.size} apps only" else "",
+                        style = Type.tiny,
+                    )
                 }
                 if (i > 0) Toggle(m.enabled, { v -> actions.store.updateMode(m.id) { it.copy(enabled = v) } }, "${m.name} mode")
             }
@@ -365,14 +397,25 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
         if (isDefault) {
             Text("This is your main mode. It shows whenever no other mode is on.", style = Type.small)
         } else {
-            Segmented(
-                listOf(TriggerKind.MANUAL to "When I pick it", TriggerKind.TIME to "On a schedule", TriggerKind.BLUETOOTH to "In the car"),
-                m.trigger,
-                { t -> update { it.copy(trigger = t) } },
-            )
+            listOf(
+                Triple(TriggerKind.MANUAL, "When I pick it", Glyph.hand),
+                Triple(TriggerKind.TIME, "On a schedule", Glyph.clock),
+                Triple(TriggerKind.BLUETOOTH, "In the car", Glyph.car),
+                Triple(TriggerKind.DND, "With Do Not Disturb", Glyph.quiet),
+            ).forEach { (kind, label, icon) ->
+                val selected = m.trigger == kind
+                SettingRow(label, null, icon, onClick = { update { it.copy(trigger = kind) } }) {
+                    if (selected) LineIcon(Glyph.check, size = 18.dp, color = LocalAccent.current, stroke = 2.2f)
+                }
+            }
             Spacer(Modifier.height(14.dp))
             when (m.trigger) {
                 TriggerKind.MANUAL -> Text("Pick it from the mode button at the top of your home screen.", style = Type.small)
+                TriggerKind.DND -> Text(
+                    "Turns on the moment Do Not Disturb does, including Bedtime when it uses Do Not Disturb, and off with it. " +
+                        "It wins over other modes unless you pick one by hand after turning Do Not Disturb on.",
+                    style = Type.small.copy(lineHeight = 19.sp),
+                )
                 TriggerKind.TIME -> {
                     val names = listOf("M", "T", "W", "T", "F", "S", "S")
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -410,6 +453,15 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
                     }
                 }
             }
+        }
+
+        Spacer(Modifier.height(22.dp))
+        SectionLabel("Look")
+        SettingRow("Minimal", "A thin clock and your pinned apps as names. No widgets, badges or most-used row.") {
+            Toggle(m.minimal, { v -> update { it.copy(minimal = v) } }, "Minimal")
+        }
+        if (m.minimal && m.dock.isEmpty() && !isDefault) {
+            Text("Shows the apps pinned in ${data.modes.first().name}.", style = Type.tiny, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
         }
 
         Spacer(Modifier.height(22.dp))
@@ -711,6 +763,9 @@ private fun Onboarding(data: LauncherData, ui: UiState, actions: Actions) {
     }
     val isHome = remember(refresh) { SystemActions.isDefaultHome(context) }
     val accent = LocalAccent.current
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null) scope.launch { if (!usePhoto(context, uri, actions)) ui.toast("Couldn't read that photo") }
+    }
     val now by rememberNow()
     BackHandler(enabled = step > 0) { step-- }
 
@@ -775,17 +830,50 @@ private fun Onboarding(data: LauncherData, ui: UiState, actions: Actions) {
                             }
                         }
                         3 -> {
-                            Text("Pick an accent.", style = Type.heading)
+                            Text("Glass over a photo.", style = Type.heading)
                             Spacer(Modifier.height(10.dp))
-                            Text("Used sparingly: selections, dots, the minutes on the stacked clock.", style = Type.body.copy(color = Ink.Muted, lineHeight = 22.sp))
-                            Spacer(Modifier.height(28.dp))
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Text("Cards and the dock turn to frosted glass over it, and the accent is taken from it. Or stay on pure black.",
+                                style = Type.body.copy(color = Ink.Muted, lineHeight = 22.sp))
+                            Spacer(Modifier.height(22.dp))
+                            val bg = data.backgroundOf(data.modes.first())
+                            val thumb by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, bg.photo) {
+                                value = if (bg.kind == BackgroundKind.PHOTO) withContext(Dispatchers.IO) { Backgrounds.load(context, bg.photo)?.asImageBitmap() } else null
+                            }
+                            Box(
+                                Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(26.dp)).background(Ink.Surface)
+                                    .border(1.dp, Ink.Line2, RoundedCornerShape(26.dp))
+                                    .tap(label = "Choose a photo") { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val t = thumb
+                                if (t != null) {
+                                    androidx.compose.foundation.Image(t, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
+                                    Row(
+                                        Modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Box(Modifier.size(10.dp).clip(CircleShape).background(accent))
+                                        Text("Change photo", style = Type.small.copy(color = Ink.Text))
+                                    }
+                                } else {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        LineIcon(Glyph.image, size = 28.dp, color = accent)
+                                        Text("Choose a photo", style = Type.body.copy(fontWeight = FontWeight.Medium))
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(22.dp))
+                            Text("ACCENT", style = Type.label)
+                            Spacer(Modifier.height(12.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 ACCENTS.forEach { (label, value) ->
                                     val selected = data.settings.accent == value
                                     Box(
-                                        Modifier.size(56.dp).clip(CircleShape).border(2.dp, if (selected) Ink.Text else Color.Transparent, CircleShape)
-                                            .padding(6.dp).clip(CircleShape).background(Color(value.toInt()))
-                                            .tap(label = label) { actions.store.updateSettings { it.copy(accent = value) } }
+                                        Modifier.size(46.dp).clip(CircleShape).border(2.dp, if (selected) Ink.Text else Color.Transparent, CircleShape)
+                                            .padding(5.dp).clip(CircleShape).background(Color(value.toInt()))
+                                            .tap(label = label) { actions.store.updateSettings { it.copy(accent = value, accentFromPhoto = false) } }
                                     )
                                 }
                             }
@@ -794,7 +882,7 @@ private fun Onboarding(data: LauncherData, ui: UiState, actions: Actions) {
                             Text(if (isHome) "You're all set." else "Make it your home.", style = Type.heading)
                             Spacer(Modifier.height(10.dp))
                             Text(
-                                if (isHome) "Long-press anywhere to arrange blocks. Your dock and favorites fill in as you use your phone."
+                                if (isHome) "Long-press anywhere to arrange. Pin apps to the rows at the bottom; the most-used row fills in as you use your phone."
                                 else "Set Launcher as your home app so the Home gesture brings you here. You can switch back any time.",
                                 style = Type.body.copy(color = Ink.Muted, lineHeight = 22.sp),
                             )

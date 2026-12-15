@@ -96,6 +96,8 @@ class HomeEnv(
     val dots: Set<String>,
     val glass: Boolean,
     val editing: Boolean,
+    /** Do Not Disturb is on. */
+    val dnd: Boolean = false,
 ) {
     val settings get() = data.settings
     fun label(app: AppEntry) = data.labelOf(app.key, app.label)
@@ -512,7 +514,7 @@ private fun CalendarBlock(env: HomeEnv, actions: Actions) {
 /* -------------------------------------------------------------- Frequent -------------------------------------------------------------- */
 
 fun frequentApps(env: HomeEnv, count: Int): List<AppEntry> {
-    val skip = env.mode.dock.toSet()
+    val skip = env.data.pinnedOf(env.mode).toSet()
     return env.data.usage.entries
         .asSequence()
         .filter { it.key !in env.data.hidden && it.key !in skip }

@@ -16,7 +16,7 @@ enum class AppsDisplay { ROW, GRID, FOLDER }
 enum class Gesture { SWIPE_UP, SWIPE_DOWN, DOUBLE_TAP, SWIPE_LEFT, SWIPE_RIGHT }
 enum class ActionKind { NONE, DRAWER, SEARCH, NOTIFICATIONS, QUICK_SETTINGS, LOCK, APP, EDIT, MODES }
 enum class BackgroundKind { BLACK, PHOTO, WALLPAPER }
-enum class TriggerKind { MANUAL, TIME, BLUETOOTH }
+enum class TriggerKind { MANUAL, TIME, BLUETOOTH, DND }
 
 data class Block(
     val id: String,
@@ -57,6 +57,8 @@ data class Mode(
     val background: Background? = null,
     /** When not empty, the app drawer shows only these apps until "Show all" is tapped. */
     val focusApps: List<String> = emptyList(),
+    /** The minimal look: thin clock and your pinned apps as a list of names, nothing else. */
+    val minimal: Boolean = false,
 )
 
 data class GestureAction(val kind: ActionKind, val app: String = "")
@@ -72,7 +74,8 @@ data class Settings(
     val columns: Int = 4,
     val showLabels: Boolean = true,
     val showStatusBar: Boolean = true,
-    val keyboardOnOpen: Boolean = true,
+    /** Off by default: the dock's search button opens the drawer with the keyboard instead. */
+    val keyboardOnOpen: Boolean = false,
     val notificationDots: Boolean = true,
     val gestures: Map<Gesture, GestureAction> = DEFAULT_GESTURES,
     val searchEngine: String = "brave",
@@ -80,6 +83,16 @@ data class Settings(
     val onboarded: Boolean = false,
     val searchContacts: Boolean = true,
     val searchCalendar: Boolean = true,
+    /** The "glass over your photo" card on the home screen has been answered. */
+    val glassHint: Boolean = false,
+    /** Rows of apps you pin at the bottom of the home screen. */
+    val pinnedRows: Int = 2,
+    /** A row of your most used apps under the pinned ones. */
+    val frequentRow: Boolean = true,
+    /** Rows of favorites at the top of the app drawer, above A to Z. */
+    val favoriteRows: Int = 4,
+    /** Empty favorite spots fill with apps you use often that aren't already on the home screen. */
+    val favoritesAutoFill: Boolean = true,
 )
 
 data class LauncherData(
@@ -93,8 +106,19 @@ data class LauncherData(
     val usage: Map<String, Int> = emptyMap(),
     val lastUsed: Map<String, Long> = emptyMap(),
     val dockSeeded: Boolean = false,
+    /** When [manualMode] was picked, so a later Do Not Disturb can win over it (and not an earlier one). */
+    val manualAt: Long = 0L,
+    /** The most-used row as last shown. It only changes while the screen is off (FrequentRow). */
+    val frequent: List<String> = emptyList(),
+    /** Apps you put in the drawer's favorites, in order. Separate from the home screen's pinned apps. */
+    val drawerFavorites: List<String> = emptyList(),
 ) {
     fun mode(id: String): Mode? = modes.firstOrNull { it.id == id }
+    /** A minimal mode with no apps of its own shows the first mode's. */
+    fun pinnedOwner(mode: Mode): Mode = if (mode.minimal && mode.dock.isEmpty()) modes.firstOrNull() ?: mode else mode
+    fun pinnedOf(mode: Mode): List<String> = pinnedOwner(mode).dock
+    fun pinnedLimit(): Int = settings.pinnedRows * settings.columns
+    fun favoritesLimit(): Int = settings.favoriteRows * settings.columns
     fun backgroundOf(mode: Mode): Background = mode.background ?: modes.firstOrNull()?.background ?: Background()
     fun labelOf(key: String, original: String): String = renames[key]?.takeIf { it.isNotBlank() } ?: original
     fun allTags(): List<String> = tags.values.flatten().toSortedSet(String.CASE_INSENSITIVE_ORDER).toList()
@@ -146,7 +170,12 @@ fun newId(prefix: String = "b"): String = prefix + java.lang.Long.toString(Syste
 fun defaultBlocks(): List<Block> = listOf(
     Block(id = newId(), type = BlockType.CLOCK),
     Block(id = newId(), type = BlockType.MEDIA),
-    Block(id = newId(), type = BlockType.FREQUENT, title = "Frequent"),
+)
+
+/** Goes minimal whenever Do Not Disturb is on. */
+fun quietMode(): Mode = Mode(
+    id = "quiet", name = "Quiet", icon = "quiet", trigger = TriggerKind.DND, minimal = true,
+    background = Background(BackgroundKind.BLACK), blocks = listOf(Block(id = newId(), type = BlockType.CLOCK)),
 )
 
 fun defaultModes(): List<Mode> {
@@ -167,6 +196,7 @@ fun defaultModes(): List<Mode> {
         Mode(id = "night", name = "Night", icon = "moon", trigger = TriggerKind.TIME,
             startMin = 23 * 60, endMin = 6 * 60, enabled = false,
             blocks = listOf(Block(id = newId(), type = BlockType.CLOCK, showGreeting = false))),
+        quietMode(),
     )
 }
 
@@ -222,6 +252,7 @@ fun Mode.toJson(): JSONObject = JSONObject()
     .put("dock", dock.toJsonArray())
     .put("background", background?.toJson() ?: JSONObject.NULL)
     .put("focusApps", focusApps.toJsonArray())
+    .put("minimal", minimal)
 
 fun modeFromJson(o: JSONObject): Mode {
     val blocksJson = o.optJSONArray("blocks")
@@ -242,6 +273,7 @@ fun modeFromJson(o: JSONObject): Mode {
         dock = o.optJSONArray("dock").strings(),
         background = if (o.isNull("background")) null else backgroundFromJson(o.optJSONObject("background")),
         focusApps = o.optJSONArray("focusApps").strings(),
+        minimal = o.optBoolean("minimal", false),
     )
 }
 
@@ -260,6 +292,9 @@ fun Settings.toJson(): JSONObject = JSONObject()
         }
     })
     .put("onboarded", onboarded).put("searchContacts", searchContacts).put("searchCalendar", searchCalendar)
+    .put("glassHint", glassHint)
+    .put("pinnedRows", pinnedRows).put("frequentRow", frequentRow)
+    .put("favoriteRows", favoriteRows).put("favoritesAutoFill", favoritesAutoFill)
 
 fun settingsFromJson(o: JSONObject?): Settings {
     if (o == null) return Settings()
@@ -296,11 +331,16 @@ fun settingsFromJson(o: JSONObject?): Settings {
         onboarded = o.optBoolean("onboarded", false),
         searchContacts = o.optBoolean("searchContacts", true),
         searchCalendar = o.optBoolean("searchCalendar", true),
+        glassHint = o.optBoolean("glassHint", false),
+        pinnedRows = o.optInt("pinnedRows", d.pinnedRows).coerceIn(1, 3),
+        frequentRow = o.optBoolean("frequentRow", d.frequentRow),
+        favoriteRows = o.optInt("favoriteRows", d.favoriteRows).coerceIn(1, 6),
+        favoritesAutoFill = o.optBoolean("favoritesAutoFill", d.favoritesAutoFill),
     )
 }
 
 fun LauncherData.toJson(): JSONObject = JSONObject()
-    .put("format", 1)
+    .put("format", FORMAT)
     .put("settings", settings.toJson())
     .put("modes", JSONArray().also { a -> modes.forEach { a.put(it.toJson()) } })
     .put("manualMode", manualMode)
@@ -310,13 +350,28 @@ fun LauncherData.toJson(): JSONObject = JSONObject()
     .put("usage", JSONObject().also { u -> usage.forEach { (k, v) -> u.put(k, v) } })
     .put("lastUsed", JSONObject().also { u -> lastUsed.forEach { (k, v) -> u.put(k, v) } })
     .put("dockSeeded", dockSeeded)
+    .put("manualAt", manualAt)
+    .put("frequent", frequent.toJsonArray())
+    .put("drawerFavorites", drawerFavorites.toJsonArray())
+
+/**
+ * 2: the keyboard no longer opens with every swipe into the drawer (0.2.0).
+ * 3: apps pinned in rows at the bottom; the most-used row replaces Frequent blocks; a Quiet mode
+ *    goes minimal with Do Not Disturb (0.3.0).
+ */
+const val FORMAT = 3
 
 fun launcherDataFromJson(o: JSONObject): LauncherData {
+    val format = o.optInt("format", 1)
     val modesJson = o.optJSONArray("modes")
     var modes = if (modesJson == null) emptyList() else (0 until modesJson.length()).mapNotNull {
         modesJson.optJSONObject(it)?.let(::modeFromJson)
     }
     if (modes.isEmpty()) modes = defaultModes()
+    else if (format < 3) {
+        modes = modes.map { m -> m.copy(blocks = m.blocks.filterNot { it.type == BlockType.FREQUENT }) }
+        if (modes.none { it.trigger == TriggerKind.DND }) modes = modes + quietMode()
+    }
     // The first mode is the fallback for every schedule, so it never has a trigger and is always on.
     modes = listOf(modes.first().copy(trigger = TriggerKind.MANUAL, enabled = true,
         background = modes.first().background ?: Background())) + modes.drop(1)
@@ -330,7 +385,7 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
     val lastUsed = mutableMapOf<String, Long>()
     obj("lastUsed")?.let { u -> u.keys().forEach { k -> lastUsed[k] = u.optLong(k) } }
     return LauncherData(
-        settings = settingsFromJson(obj("settings")),
+        settings = settingsFromJson(obj("settings")).let { if (format < 2) it.copy(keyboardOnOpen = false) else it },
         modes = modes,
         manualMode = o.optString("manualMode"),
         hidden = o.optJSONArray("hidden").strings().toSet(),
@@ -339,5 +394,62 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
         usage = usage,
         lastUsed = lastUsed,
         dockSeeded = o.optBoolean("dockSeeded", false),
+        manualAt = o.optLong("manualAt", 0L),
+        frequent = o.optJSONArray("frequent").strings(),
+        drawerFavorites = o.optJSONArray("drawerFavorites").strings(),
     )
+}
+
+/**
+ * The drawer's favorites page: the apps you put there, in your order, then (if auto-fill is on)
+ * the apps you use most that aren't already on the home screen, until the page is full.
+ */
+object DrawerFavorites {
+    fun shown(data: LauncherData, onHome: Set<String>, installed: Set<String>, size: Int): List<String> {
+        val mine = data.drawerFavorites.filter { it in installed && it !in data.hidden }.distinct().take(size)
+        if (!data.settings.favoritesAutoFill || mine.size >= size) return mine
+        val fill = FrequentRow.ranking(data, onHome + mine, installed).take(size - mine.size)
+        return mine + fill
+    }
+
+    /**
+     * Your list after dragging [key] onto position [target] of the page as shown. Everything up to
+     * the last app you placed is kept in that order, so it stays where you put it.
+     */
+    fun move(shown: List<String>, mine: List<String>, key: String, target: Int): List<String> {
+        val list = shown.toMutableList()
+        if (!list.remove(key)) return mine
+        list.add(target.coerceIn(0, list.size), key)
+        val keep = mine.toSet() + key
+        val last = list.indexOfLast { it in keep }
+        return list.take(last + 1)
+    }
+}
+
+/**
+ * The most-used row, kept steady: an app that stays among the top few keeps its slot, and only
+ * the slots of apps that dropped out are refilled, in order of use.
+ */
+object FrequentRow {
+    fun ranking(data: LauncherData, skip: Set<String>, installed: Set<String>): List<String> =
+        data.usage.entries.asSequence()
+            .filter { it.key !in data.hidden && it.key !in skip && it.key in installed && it.value > 0 }
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenByDescending { data.lastUsed[it.key] ?: 0L })
+            .map { it.key }
+            .toList()
+
+    fun update(old: List<String>, ranking: List<String>, size: Int): List<String> {
+        val top = ranking.take(size)
+        val kept: MutableList<String?> = old.take(size).map { if (it in top) it else null }.toMutableList()
+        while (kept.size < size) kept.add(null)
+        val fresh = top.filterNot { it in kept }.iterator()
+        for (i in kept.indices) if (kept[i] == null && fresh.hasNext()) kept[i] = fresh.next()
+        return kept.filterNotNull()
+    }
+
+    /** What to show now: the saved row, minus apps that became pinned or hidden, topped up live. */
+    fun shown(saved: List<String>, ranking: List<String>, skip: Set<String>, installed: Set<String>, size: Int): List<String> {
+        val base = saved.filter { it !in skip && it in installed }.take(size)
+        return base + ranking.filterNot { it in base }.take(size - base.size)
+    }
 }

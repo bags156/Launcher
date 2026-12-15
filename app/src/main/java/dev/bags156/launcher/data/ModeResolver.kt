@@ -3,14 +3,20 @@ package dev.bags156.launcher.data
 import java.time.LocalDateTime
 
 /**
- * Picks the mode to show: a mode chosen by hand wins, then a Bluetooth mode whose device is
- * connected, then the first time-based mode whose window contains now, then the first mode.
+ * Picks the mode to show. Do Not Disturb wins over everything except a mode picked by hand after it
+ * came on; then a mode picked by hand, a Bluetooth mode whose device is connected, the first
+ * time-based mode whose window contains now, and finally the first mode.
+ *
+ * [dndSince] is when Do Not Disturb came on, or 0 while it's off.
  */
 object ModeResolver {
-    fun resolve(data: LauncherData, now: LocalDateTime, connectedBt: Set<String>): Mode {
+    fun resolve(data: LauncherData, now: LocalDateTime, connectedBt: Set<String>, dndSince: Long = 0L): Mode {
         val modes = data.modes
         if (modes.isEmpty()) return Mode(id = "everyday", name = "Everyday")
-        if (data.manualMode.isNotEmpty()) modes.firstOrNull { it.id == data.manualMode }?.let { return it }
+        val manual = if (data.manualMode.isNotEmpty()) modes.firstOrNull { it.id == data.manualMode } else null
+        val quiet = if (dndSince > 0L) modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.DND } else null
+        if (manual != null && (quiet == null || data.manualAt >= dndSince)) return manual
+        if (quiet != null) return quiet
         modes.drop(1).firstOrNull {
             it.enabled && it.trigger == TriggerKind.BLUETOOTH && it.btAddress.isNotEmpty() &&
                 connectedBt.any { a -> a.equals(it.btAddress, ignoreCase = true) }
@@ -38,6 +44,7 @@ object ModeResolver {
         TriggerKind.MANUAL -> "When you pick it"
         TriggerKind.BLUETOOTH -> if (mode.btName.isNotBlank()) "When ${mode.btName} connects" else "When your car connects"
         TriggerKind.TIME -> "${days(mode.days)}, ${clock(mode.startMin)} to ${clock(mode.endMin)}"
+        TriggerKind.DND -> "When Do Not Disturb is on"
     }
 
     fun days(mask: Int): String {

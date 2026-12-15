@@ -38,12 +38,15 @@ sealed class Sheet {
 sealed class PickPurpose {
     data class BlockApps(val blockId: String) : PickPurpose()
     data object Dock : PickPurpose()
+    data object DrawerFavorites : PickPurpose()
     data class FocusApps(val modeId: String) : PickPurpose()
     data class GestureApp(val gesture: Gesture) : PickPurpose()
 }
 
 /** Screen-level state that isn't saved: which page or sheet is open, edit mode, the search text. */
 class UiState {
+    /** A tag chosen in the drawer: shows only that tag's apps. */
+    var drawerTag by mutableStateOf<String?>(null)
     var page by mutableStateOf(Page.HOME)
     var editModeId by mutableStateOf("")
     var editing by mutableStateOf(false)
@@ -54,6 +57,12 @@ class UiState {
     var closeRequested by mutableStateOf(0)
     var message by mutableStateOf<String?>(null)
     var showAllApps by mutableStateOf(false)
+    /** Set by the dock's search button: open the drawer with the keyboard up. */
+    var searchWithKeyboard by mutableStateOf(false)
+    /** The block picked in edit mode; its toolbar shows. */
+    var selectedBlock by mutableStateOf<String?>(null)
+    /** Bumped each time you come back to the home screen from an app. */
+    var homeEntered by mutableStateOf(0)
 
     fun toast(text: String) {
         message = text
@@ -62,7 +71,9 @@ class UiState {
     /** Back to the plain home screen: used by the Home button. */
     fun reset() {
         sheet = null
+        drawerTag = null
         editing = false
+        selectedBlock = null
         page = if (page == Page.ONBOARDING) Page.ONBOARDING else Page.HOME
         closeRequested++
     }
@@ -142,6 +153,6 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
     }
 
     fun switchMode(mode: Mode?) {
-        store.update { it.copy(manualMode = mode?.id.orEmpty()) }
+        store.update { it.copy(manualMode = mode?.id.orEmpty(), manualAt = System.currentTimeMillis()) }
     }
 }

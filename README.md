@@ -6,13 +6,21 @@ Android 10 and newer.
 
 ## What it does
 
-- **Home screen made of blocks.** Clock (four styles, rolling digits), apps as a row, grid or
-  folder, any Android widget, notes with checklists and Markdown, now playing, coming up, and
-  frequent apps. Long-press to arrange: drag to move, pull the corner to switch half and full width.
-- **Modes.** Each mode has its own blocks, dock, background and, optionally, its own short list of
-  apps. Modes switch on by schedule (Morning, Workday, Night), when your car's Bluetooth connects
-  (Drive), or when you pick them (Study).
-- **Search first.** The keyboard is up as soon as the drawer opens; Enter launches the top match.
+- **Clock, widgets, then your apps under your thumb.** The top holds blocks: the clock (four
+  styles), apps as a row, grid or folder, any Android widget, notes with checklists and Markdown,
+  now playing, coming up. The bottom holds your apps: rows you pin, plus a row of your most used
+  apps that only changes while the screen is off. Long-press a block and drag to move it; in edit
+  mode, drag pinned apps between slots.
+- **Glass over your photo.** Every surface is frosted glass over your own picture, and the accent
+  comes from it. Or pure black.
+- **Modes.** Each mode has its own blocks, pinned apps, background and, optionally, its own short
+  list of apps. Modes switch on by schedule (Morning, Workday, Night), when your car's Bluetooth
+  connects (Drive), when you pick them (Study), or with Do Not Disturb (Quiet).
+- **Minimal on Do Not Disturb.** Quiet turns the home screen into a thin clock and your pinned apps
+  as plain names; the drawer lists names only. Any mode can go minimal.
+- **A drawer like Kvaesitso's.** A page of favorites (yours, topped up with apps you use often),
+  your tags as chips, then A to Z with a letter bar.
+- **Search first.** The search bar opens the drawer with the keyboard up; Enter launches the top match.
   Search covers apps (fuzzy, initials, renamed names, tags), app shortcuts, contacts, calendar
   events and Android settings. It also does sums ("1240*0.22"), unit conversions ("135 f in c"),
   quick actions for numbers, addresses, times and timers, and keyword web shortcuts ("yt lofi").
