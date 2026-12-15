@@ -54,6 +54,12 @@ class UiState {
     var closeRequested by mutableStateOf(0)
     var message by mutableStateOf<String?>(null)
     var showAllApps by mutableStateOf(false)
+    /** Set by the dock's search button: open the drawer with the keyboard up. */
+    var searchWithKeyboard by mutableStateOf(false)
+    /** The block picked in edit mode; its toolbar shows. */
+    var selectedBlock by mutableStateOf<String?>(null)
+    /** Bumped each time you come back to the home screen from an app. */
+    var homeEntered by mutableStateOf(0)
 
     fun toast(text: String) {
         message = text
@@ -63,6 +69,7 @@ class UiState {
     fun reset() {
         sheet = null
         editing = false
+        selectedBlock = null
         page = if (page == Page.ONBOARDING) Page.ONBOARDING else Page.HOME
         closeRequested++
     }

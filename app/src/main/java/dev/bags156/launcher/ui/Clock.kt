@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -147,33 +148,37 @@ fun RollingText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
 fun ClockFace(style: ClockStyle, now: LocalDateTime, scale: Float = 1f, color: androidx.compose.ui.graphics.Color = Ink.Text) {
     val context = LocalContext.current
     val h24 = remember { DateFormat.is24HourFormat(context) }
+    // The clock is sized in dp, so a larger system font size doesn't blow it past the screen edge.
+    val d = LocalDensity.current
+    fun fixed(v: Float) = with(d) { v.dp.toSp() }
+    val shadow = if (LocalOnPhoto.current) photoShadow else null
     when (style) {
         ClockStyle.THIN -> RollingText(
             clockText(now, h24, false),
-            TextStyle(fontFamily = Inter, fontWeight = FontWeight.ExtraLight, fontSize = (88 * scale).sp,
-                letterSpacing = (-4 * scale).sp, color = color, fontFeatureSettings = "tnum", lineHeight = (92 * scale).sp),
+            TextStyle(fontFamily = Inter, fontWeight = FontWeight.ExtraLight, fontSize = fixed(88f * scale),
+                letterSpacing = fixed(-4f * scale), color = color, fontFeatureSettings = "tnum", shadow = shadow, lineHeight = fixed(92f * scale)),
         )
         ClockStyle.MONO -> RollingText(
             clockText(now, h24, true),
-            TextStyle(fontFamily = Mono, fontWeight = FontWeight.Light, fontSize = (66 * scale).sp,
-                letterSpacing = (-2 * scale).sp, color = color, lineHeight = (76 * scale).sp),
+            TextStyle(fontFamily = Mono, fontWeight = FontWeight.Light, fontSize = fixed(66f * scale),
+                letterSpacing = fixed(-2f * scale), color = color, shadow = shadow, lineHeight = fixed(76f * scale)),
         )
         ClockStyle.WORDS -> AnimatedContent(
             targetState = clockWords(now),
             transitionSpec = { fadeIn(Motion.spatialSlow()).togetherWith(fadeOut(Motion.effects())) },
             label = "words",
         ) { words ->
-            Text(words, style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Light, fontSize = (38 * scale).sp,
-                lineHeight = (44 * scale).sp, letterSpacing = (-0.8 * scale).sp, color = color))
+            Text(words, style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Light, fontSize = fixed(38f * scale),
+                lineHeight = fixed(44f * scale), letterSpacing = fixed(-0.8f * scale), color = color, shadow = shadow))
         }
         ClockStyle.STACKED -> {
             val text = clockText(now, h24, true)
             val accent = LocalAccent.current
             Column {
                 RollingText(text.substringBefore(':'), TextStyle(fontFamily = Inter, fontWeight = FontWeight.ExtraLight,
-                    fontSize = (104 * scale).sp, letterSpacing = (-5 * scale).sp, color = color, fontFeatureSettings = "tnum", lineHeight = (104 * scale).sp))
+                    fontSize = fixed(104f * scale), letterSpacing = fixed(-5f * scale), color = color, fontFeatureSettings = "tnum", shadow = shadow, lineHeight = fixed(104f * scale)))
                 RollingText(text.substringAfter(':'), TextStyle(fontFamily = Inter, fontWeight = FontWeight.ExtraLight,
-                    fontSize = (104 * scale).sp, letterSpacing = (-5 * scale).sp, color = accent, fontFeatureSettings = "tnum", lineHeight = (104 * scale).sp),
+                    fontSize = fixed(104f * scale), letterSpacing = fixed(-5f * scale), color = accent, fontFeatureSettings = "tnum", shadow = shadow, lineHeight = fixed(104f * scale)),
                     Modifier.offset(y = (-14 * scale).dp))
             }
         }
@@ -226,7 +231,8 @@ fun SmartLine(now: LocalDateTime, smart: Smart?, color: androidx.compose.ui.grap
     val actions = LocalActions.current
     val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(dateText(now), style = Type.small.copy(fontSize = 14.sp, color = color))
+        val onPhoto = LocalOnPhoto.current
+        Text(dateText(now), style = Type.small.copy(fontSize = 14.sp, color = color).onPhoto(onPhoto))
         AnimatedContent(
             targetState = smart,
             transitionSpec = { fadeIn(Motion.effects()).togetherWith(fadeOut(Motion.effects())) },
@@ -253,7 +259,7 @@ fun SmartLine(now: LocalDateTime, smart: Smart?, color: androidx.compose.ui.grap
                 ) {
                     Text("·", style = Type.small.copy(fontSize = 14.sp, color = Ink.Ghost))
                     LineIcon(icon, size = 14.dp, color = color)
-                    Text(text, style = Type.small.copy(fontSize = 14.sp, color = color), maxLines = 1,
+                    Text(text, style = Type.small.copy(fontSize = 14.sp, color = color).onPhoto(LocalOnPhoto.current), maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(end = 4.dp))
                 }
             }

@@ -87,7 +87,7 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
     private val _iconVersion = MutableStateFlow(0)
     val iconVersion: StateFlow<Int> = _iconVersion.asStateFlow()
 
-    private val memory = object : LruCache<String, ImageBitmap>(24 * 1024) {
+    private val memory = object : LruCache<String, ImageBitmap>(48 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap): Int = (value.width * value.height * 4) / 1024
     }
 
@@ -309,6 +309,13 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
             IconStyle.THEMED -> themedBitmap(entry, accent)
         }
         bitmap?.asImageBitmap()?.also { memory.put(key, it) }
+    }
+
+    /** Loads icons into memory ahead of time, so the drawer's first frame already has them. */
+    suspend fun prewarm(entries: List<AppEntry>, style: IconStyle, accent: Int, limit: Int = 160) {
+        entries.take(limit).forEach { e ->
+            if (memory.get(iconKey(e, style, accent)) == null) runCatching { icon(e, style, accent) }
+        }
     }
 
     private fun activityInfo(entry: AppEntry): LauncherActivityInfo? {

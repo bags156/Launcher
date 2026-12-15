@@ -50,6 +50,57 @@ object Backgrounds {
     }
 
     /**
+     * A small, heavily blurred and slightly more saturated copy of the photo: frosted glass. Drawn
+     * scaled up behind cards and the drawer, it costs almost nothing per frame (no live blur).
+     */
+    fun frosted(src: Bitmap): Bitmap {
+        val w = max(18, src.width / 12)
+        val h = max(18, src.height / 12)
+        val small = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(1.35f) })
+        }
+        android.graphics.Canvas(small).drawBitmap(src, null, android.graphics.Rect(0, 0, w, h), paint)
+        val px = IntArray(w * h)
+        small.getPixels(px, 0, w, 0, 0, w, h)
+        val tmp = IntArray(w * h)
+        repeat(3) {
+            boxPass(px, tmp, w, h, 3, horizontal = true)
+            boxPass(tmp, px, w, h, 3, horizontal = false)
+        }
+        small.setPixels(px, 0, w, 0, 0, w, h)
+        return small
+    }
+
+    /** One box-blur pass over rows or columns; three of each approximate a Gaussian. */
+    private fun boxPass(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean) {
+        val lines = if (horizontal) h else w
+        val len = if (horizontal) w else h
+        val span = 2 * r + 1
+        for (line in 0 until lines) {
+            var a = 0; var rr = 0; var g = 0; var b = 0
+            fun at(i: Int): Int {
+                val c = i.coerceIn(0, len - 1)
+                return if (horizontal) src[line * w + c] else src[c * w + line]
+            }
+            for (i in -r..r) {
+                val c = at(i)
+                a += c ushr 24; rr += (c shr 16) and 255; g += (c shr 8) and 255; b += c and 255
+            }
+            for (i in 0 until len) {
+                val idx = if (horizontal) line * w + i else i * w + line
+                dst[idx] = ((a / span) shl 24) or ((rr / span) shl 16) or ((g / span) shl 8) or (b / span)
+                val out = at(i - r)
+                val inc = at(i + r + 1)
+                a += (inc ushr 24) - (out ushr 24)
+                rr += ((inc shr 16) and 255) - ((out shr 16) and 255)
+                g += ((inc shr 8) and 255) - ((out shr 8) and 255)
+                b += (inc and 255) - (out and 255)
+            }
+        }
+    }
+
+    /**
      * A vivid color from the photo for the accent: the most common saturated hue, lifted so it reads
      * on black. Falls back to null for grey photos.
      */

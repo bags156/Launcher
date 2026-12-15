@@ -72,7 +72,8 @@ data class Settings(
     val columns: Int = 4,
     val showLabels: Boolean = true,
     val showStatusBar: Boolean = true,
-    val keyboardOnOpen: Boolean = true,
+    /** Off by default: the dock's search button opens the drawer with the keyboard instead. */
+    val keyboardOnOpen: Boolean = false,
     val notificationDots: Boolean = true,
     val gestures: Map<Gesture, GestureAction> = DEFAULT_GESTURES,
     val searchEngine: String = "brave",
@@ -80,6 +81,8 @@ data class Settings(
     val onboarded: Boolean = false,
     val searchContacts: Boolean = true,
     val searchCalendar: Boolean = true,
+    /** The "glass over your photo" card on the home screen has been answered. */
+    val glassHint: Boolean = false,
 )
 
 data class LauncherData(
@@ -260,6 +263,7 @@ fun Settings.toJson(): JSONObject = JSONObject()
         }
     })
     .put("onboarded", onboarded).put("searchContacts", searchContacts).put("searchCalendar", searchCalendar)
+    .put("glassHint", glassHint)
 
 fun settingsFromJson(o: JSONObject?): Settings {
     if (o == null) return Settings()
@@ -296,11 +300,12 @@ fun settingsFromJson(o: JSONObject?): Settings {
         onboarded = o.optBoolean("onboarded", false),
         searchContacts = o.optBoolean("searchContacts", true),
         searchCalendar = o.optBoolean("searchCalendar", true),
+        glassHint = o.optBoolean("glassHint", false),
     )
 }
 
 fun LauncherData.toJson(): JSONObject = JSONObject()
-    .put("format", 1)
+    .put("format", FORMAT)
     .put("settings", settings.toJson())
     .put("modes", JSONArray().also { a -> modes.forEach { a.put(it.toJson()) } })
     .put("manualMode", manualMode)
@@ -311,7 +316,11 @@ fun LauncherData.toJson(): JSONObject = JSONObject()
     .put("lastUsed", JSONObject().also { u -> lastUsed.forEach { (k, v) -> u.put(k, v) } })
     .put("dockSeeded", dockSeeded)
 
+/** 2: the keyboard no longer opens with every swipe into the drawer (0.2.0). */
+const val FORMAT = 2
+
 fun launcherDataFromJson(o: JSONObject): LauncherData {
+    val format = o.optInt("format", 1)
     val modesJson = o.optJSONArray("modes")
     var modes = if (modesJson == null) emptyList() else (0 until modesJson.length()).mapNotNull {
         modesJson.optJSONObject(it)?.let(::modeFromJson)
@@ -330,7 +339,7 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
     val lastUsed = mutableMapOf<String, Long>()
     obj("lastUsed")?.let { u -> u.keys().forEach { k -> lastUsed[k] = u.optLong(k) } }
     return LauncherData(
-        settings = settingsFromJson(obj("settings")),
+        settings = settingsFromJson(obj("settings")).let { if (format < 2) it.copy(keyboardOnOpen = false) else it },
         modes = modes,
         manualMode = o.optString("manualMode"),
         hidden = o.optJSONArray("hidden").strings().toSet(),

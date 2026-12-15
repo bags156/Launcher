@@ -131,17 +131,19 @@ fun Drawer(
     val settings = data.settings
     val accent = LocalAccent.current
 
-    // Keyboard up as soon as the drawer settles open, for type-to-launch.
+    // The keyboard comes up when the drawer lands, if you opened it from the dock's search button
+    // (or turned on "Keyboard opens with the drawer").
     // Only state reads here, so this recomposes the moment the spring lands.
     val settled = progress.value >= 0.999f && progress.target >= 1f
     LaunchedEffect(settled) {
-        if (settled && settings.keyboardOnOpen) {
+        if (settled && (settings.keyboardOnOpen || ui.searchWithKeyboard)) {
             runCatching { focus.requestFocus() }
             keyboard?.show()
         }
         if (!settled && progress.target < 0.5f) {
             focusManager.clearFocus()
             keyboard?.hide()
+            ui.searchWithKeyboard = false
         }
     }
 
@@ -218,18 +220,31 @@ fun Drawer(
         Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .imePadding()
     ) {
-        // Search field
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (ui.query.isNotEmpty()) SearchResultsList(results, data, apps, dots, ui, actions, closeConnection)
+            else AllApps(visible, data, mode, dots, allowed != null, ui, actions, closeConnection) { progress.value }
+        }
+        if (ui.query.isNotEmpty()) {
+            Row(
+                Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SearchFilter.entries.forEach { f ->
+                    Chip(f.label, ui.filter == f) { Haptics.tick(view); ui.filter = f }
+                }
+            }
+        }
+        // Search field, at the bottom where your thumb is.
         Row(
             Modifier
                 .padding(horizontal = 16.dp)
-                .padding(top = 12.dp)
+                .padding(top = 10.dp, bottom = 12.dp)
                 .fillMaxWidth()
-                .height(52.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(Ink.Tile)
-                .border(1.dp, Ink.Line2, RoundedCornerShape(26.dp))
+                .height(56.dp)
+                .glass(RoundedCornerShape(28.dp), weight = 1.3f)
                 .padding(start = 18.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -270,19 +285,6 @@ fun Drawer(
             }
         }
 
-        if (ui.query.isNotEmpty()) {
-            Row(
-                Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SearchFilter.entries.forEach { f ->
-                    Chip(f.label, ui.filter == f) { Haptics.tick(view); ui.filter = f }
-                }
-            }
-            SearchResultsList(results, data, apps, dots, ui, actions, closeConnection)
-        } else {
-            AllApps(visible, data, mode, dots, allowed != null, ui, actions, closeConnection) { progress.value }
-        }
     }
 }
 
@@ -343,7 +345,7 @@ private fun AllApps(
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             state = grid,
-            contentPadding = PaddingValues(start = 12.dp, end = 34.dp, top = 14.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 34.dp, top = 14.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier
                 .fillMaxSize()
@@ -355,8 +357,7 @@ private fun AllApps(
             if (focusOn) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "focus") {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.Surface)
-                            .border(1.dp, Ink.Line, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         LineIcon(Glyph.mode(mode.icon), size = 18.dp, color = LocalAccent.current)
@@ -376,7 +377,8 @@ private fun AllApps(
             }
             sections.forEach { section ->
                 item(span = { GridItemSpan(maxLineSpan) }, key = "h_" + section.key) {
-                    Text(section.label, style = Type.label.copy(color = Ink.Ghost), modifier = Modifier.padding(start = 10.dp, top = 6.dp))
+                    Text(section.label, style = Type.label.copy(color = if (LocalOnPhoto.current) Ink.Muted else Ink.Ghost),
+                        modifier = Modifier.padding(start = 10.dp, top = 6.dp))
                 }
                 section.apps.forEach { app ->
                     item(key = app.key) { DrawerIcon(app, data, dots, ui, actions, progress, Modifier.animateItem()) }
@@ -502,8 +504,8 @@ private fun SearchResultsList(
     var topUsed = false
     LazyColumn(
         state = list,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
         modifier = Modifier.fillMaxSize().nestedScroll(connection),
     ) {
         r.calc?.let { c ->
@@ -654,9 +656,10 @@ private fun ResultRow(icon: String, title: String, subtitle: String? = null, hig
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (subtle) Color.Transparent else Ink.Surface)
-            .border(1.dp, if (highlight) accent.dim() else if (subtle) Color.Transparent else Ink.Line, RoundedCornerShape(20.dp))
+            .then(
+                if (subtle) Modifier.clip(RoundedCornerShape(20.dp))
+                else Modifier.glass(RoundedCornerShape(20.dp), edgeColor = if (highlight) accent.dim(0.7f) else null)
+            )
             .tap(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = if (subtitle != null) 11.dp else 15.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -685,9 +688,7 @@ private fun ContactRow(c: dev.bags156.launcher.search.ContactHit, actions: Actio
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Ink.Surface)
-            .border(1.dp, Ink.Line, RoundedCornerShape(20.dp))
+            .glass(RoundedCornerShape(20.dp))
             .tap { actions.open(Intent(Intent.ACTION_VIEW, c.lookupUri)) }
             .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

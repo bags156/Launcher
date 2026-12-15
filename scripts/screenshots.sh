@@ -56,13 +56,19 @@ adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 shoot 00-first-run 6
 adb shell input keyevent KEYCODE_BACK
 
-demo --es screen home
-shoot 01-home 5
+demo --es screen home --es background black
+shoot 01-home-black-hint 5
+
+# Glass over a photo from here on.
+demo --es screen home --es background photo
+shoot 02-home-glass 5
 adb shell input keyevent KEYCODE_HOME
-shoot 02-home-after-home-key 3
+shoot 02b-home-after-home-key 3
 
 demo --es screen edit
 shoot 03-edit 4
+demo --es screen edit --ez select true
+shoot 03b-edit-selected 4
 
 demo --es screen drawer
 shoot 04-drawer 4
@@ -94,6 +100,9 @@ demo --es screen settings
 shoot 13-settings 4
 demo --es screen onboarding
 shoot 14-onboarding 4
+for i in 1 2 3; do tap_text "Continue"; sleep 1; done
+shoot 14b-onboarding-photo 3
+adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK
 
 # Real gestures on the real home screen.
 SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
@@ -101,15 +110,50 @@ W=${SIZE%x*}; H=${SIZE#*x}
 demo --es screen home
 sleep 3
 adb shell input keyevent KEYCODE_HOME; sleep 2
-# Swipe up from the empty middle: the drawer should open.
+# Swipe up from the empty middle: the drawer should open, without the keyboard.
 adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 30 / 100)) 250
 shoot 15-swipe-up-drawer 3
-# Pull down at the top of the list: it should close (Back first only hides the keyboard).
-adb shell input keyevent KEYCODE_BACK; sleep 1
-adb shell input swipe $((W / 2)) $((H * 35 / 100)) $((W / 2)) $((H * 85 / 100)) 300
+# Pull down at the top of the list: it should close.
+adb shell input swipe $((W / 2)) $((H * 25 / 100)) $((W / 2)) $((H * 85 / 100)) 300
 shoot 16-pulled-closed 3
 adb shell cmd statusbar collapse || true
 sleep 1
+# The dock's search button opens the drawer with the keyboard.
+tap_text "Search"
+shoot 16b-dock-search 3
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell input keyevent KEYCODE_HOME; sleep 2
+# Long-press the note and drag it down in one motion: it should move below the folders.
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+adb shell cat /sdcard/ui.xml > ui.xml
+POINT=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+try:
+    nodes = list(ET.parse("ui.xml").iter("node"))
+except ET.ParseError:
+    nodes = []
+for n in nodes:
+    t = (n.get("text") or "")
+    if "Coffee beans" in t:
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+)
+echo "note at: $POINT"
+if [ -n "$POINT" ]; then
+  X=${POINT% *}; Y=${POINT#* }
+  # Hold still past the long-press, then move: one continuous gesture.
+  adb shell input motionevent DOWN $X $Y
+  sleep 1.2
+  for step in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input motionevent MOVE $X $((Y + step * 45)); sleep 0.05; done
+  shoot 16c-dragging 0
+  adb shell input motionevent UP $X $((Y + 540))
+  shoot 16d-dropped 2
+  adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout-after-drag.txt" 2>&1 || true
+  tap_text "Done"
+  sleep 1
+fi
 # Long-press an empty spot: edit mode.
 adb shell input swipe $((W / 2)) $((H * 79 / 100)) $((W / 2 + 1)) $((H * 79 / 100 + 1)) 900
 shoot 17-longpress-edit 2

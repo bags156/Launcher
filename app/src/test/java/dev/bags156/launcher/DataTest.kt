@@ -37,7 +37,7 @@ class DataTest {
             renames = mapOf("a/b#0" to "Games!"),
             tags = mapOf("a/b#0" to setOf("fun", "coffee")),
             usage = mapOf("a/b#0" to 7),
-        ).let { it.copy(settings = it.settings.copy(name = "Will", columns = 5,
+        ).let { it.copy(settings = it.settings.copy(name = "Will", columns = 5, glassHint = true, keyboardOnOpen = true,
             gestures = it.settings.gestures + (Gesture.SWIPE_DOWN to GestureAction(ActionKind.DRAWER)))) }
         val back = launcherDataFromJson(JSONObject(data.toJson().toString()))
         assertEquals(data.settings, back.settings)
@@ -53,6 +53,13 @@ class DataTest {
         assertEquals("Will", back.settings.name)
         assertTrue(back.modes.isNotEmpty())
         assertEquals(TriggerKind.MANUAL, back.modes.first().trigger)
+    }
+
+    @Test fun olderFilesGetTheNewKeyboardDefault() {
+        val old = launcherDataFromJson(JSONObject("""{"format":1,"settings":{"keyboardOnOpen":true}}"""))
+        assertFalse(old.settings.keyboardOnOpen)
+        val current = launcherDataFromJson(JSONObject("""{"format":2,"settings":{"keyboardOnOpen":true}}"""))
+        assertTrue(current.settings.keyboardOnOpen)
     }
 
     @Test fun modeWindows() {

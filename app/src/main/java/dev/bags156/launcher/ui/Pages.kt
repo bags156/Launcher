@@ -187,7 +187,7 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
                 val selected = s.clockStyle == style
                 val border by animateColorAsState(if (selected) accent else Ink.Line, Motion.effects(), label = "clockBorder")
                 Column(
-                    Modifier.weight(1f).height(84.dp).clip(RoundedCornerShape(18.dp)).background(Ink.Surface).border(1.dp, border, RoundedCornerShape(18.dp))
+                    Modifier.weight(1f).height(84.dp).glass(RoundedCornerShape(18.dp), edgeColor = border)
                         .tap(label = "$label clock") { actions.store.updateSettings { it.copy(clockStyle = style) } },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
@@ -279,7 +279,7 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
 @Composable
 private fun StepButton(icon: String, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF181818)).border(1.dp, Ink.Line2, CircleShape).tap(label = label, onClick = onClick),
+        Modifier.size(36.dp).glass(CircleShape, weight = 1.3f).tap(label = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { LineIcon(icon, size = 15.dp, color = Ink.Text, stroke = 2f) }
 }
@@ -293,8 +293,8 @@ private fun ModesPage(data: LauncherData, current: Mode, ui: UiState, actions: A
         data.modes.forEachIndexed { i, m ->
             val now = m.id == current.id
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(22.dp)).background(Ink.Surface)
-                    .border(1.dp, if (now) accent.dim() else Ink.Line, RoundedCornerShape(22.dp))
+                Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                    .glass(RoundedCornerShape(22.dp), edgeColor = if (now) accent.dim() else null)
                     .tap { ui.editModeId = m.id; ui.page = Page.MODE_EDIT }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -711,6 +711,9 @@ private fun Onboarding(data: LauncherData, ui: UiState, actions: Actions) {
     }
     val isHome = remember(refresh) { SystemActions.isDefaultHome(context) }
     val accent = LocalAccent.current
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null) scope.launch { if (!usePhoto(context, uri, actions)) ui.toast("Couldn't read that photo") }
+    }
     val now by rememberNow()
     BackHandler(enabled = step > 0) { step-- }
 
@@ -775,17 +778,50 @@ private fun Onboarding(data: LauncherData, ui: UiState, actions: Actions) {
                             }
                         }
                         3 -> {
-                            Text("Pick an accent.", style = Type.heading)
+                            Text("Glass over a photo.", style = Type.heading)
                             Spacer(Modifier.height(10.dp))
-                            Text("Used sparingly: selections, dots, the minutes on the stacked clock.", style = Type.body.copy(color = Ink.Muted, lineHeight = 22.sp))
-                            Spacer(Modifier.height(28.dp))
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Text("Cards and the dock turn to frosted glass over it, and the accent is taken from it. Or stay on pure black.",
+                                style = Type.body.copy(color = Ink.Muted, lineHeight = 22.sp))
+                            Spacer(Modifier.height(22.dp))
+                            val bg = data.backgroundOf(data.modes.first())
+                            val thumb by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, bg.photo) {
+                                value = if (bg.kind == BackgroundKind.PHOTO) withContext(Dispatchers.IO) { Backgrounds.load(context, bg.photo)?.asImageBitmap() } else null
+                            }
+                            Box(
+                                Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(26.dp)).background(Ink.Surface)
+                                    .border(1.dp, Ink.Line2, RoundedCornerShape(26.dp))
+                                    .tap(label = "Choose a photo") { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val t = thumb
+                                if (t != null) {
+                                    androidx.compose.foundation.Image(t, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
+                                    Row(
+                                        Modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Box(Modifier.size(10.dp).clip(CircleShape).background(accent))
+                                        Text("Change photo", style = Type.small.copy(color = Ink.Text))
+                                    }
+                                } else {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        LineIcon(Glyph.image, size = 28.dp, color = accent)
+                                        Text("Choose a photo", style = Type.body.copy(fontWeight = FontWeight.Medium))
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(22.dp))
+                            Text("ACCENT", style = Type.label)
+                            Spacer(Modifier.height(12.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 ACCENTS.forEach { (label, value) ->
                                     val selected = data.settings.accent == value
                                     Box(
-                                        Modifier.size(56.dp).clip(CircleShape).border(2.dp, if (selected) Ink.Text else Color.Transparent, CircleShape)
-                                            .padding(6.dp).clip(CircleShape).background(Color(value.toInt()))
-                                            .tap(label = label) { actions.store.updateSettings { it.copy(accent = value) } }
+                                        Modifier.size(46.dp).clip(CircleShape).border(2.dp, if (selected) Ink.Text else Color.Transparent, CircleShape)
+                                            .padding(5.dp).clip(CircleShape).background(Color(value.toInt()))
+                                            .tap(label = label) { actions.store.updateSettings { it.copy(accent = value, accentFromPhoto = false) } }
                                     )
                                 }
                             }
