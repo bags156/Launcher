@@ -269,6 +269,20 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
         SettingRow("Choose pinned apps", null, Glyph.apps, onClick = { actions.ui.sheet = Sheet.PickApps(PickPurpose.Dock) })
 
         Spacer(Modifier.height(22.dp))
+        SectionLabel("Drawer favorites")
+        SettingRow("Rows", "Up to ${s.favoriteRows * s.columns} favorites above A to Z") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StepButton(Glyph.minus, "Fewer favorite rows") { actions.store.updateSettings { it.copy(favoriteRows = (it.favoriteRows - 1).coerceAtLeast(1)) } }
+                Text("${s.favoriteRows}", style = Type.body)
+                StepButton(Glyph.plus, "More favorite rows") { actions.store.updateSettings { it.copy(favoriteRows = (it.favoriteRows + 1).coerceAtMost(6)) } }
+            }
+        }
+        SettingRow("Fill with apps you use often", "Empty spots show your most used apps that aren't on the home screen") {
+            Toggle(s.favoritesAutoFill, { v -> actions.store.updateSettings { it.copy(favoritesAutoFill = v) } }, "Fill with apps you use often")
+        }
+        SettingRow("Choose drawer favorites", null, Glyph.star, onClick = { actions.ui.sheet = Sheet.PickApps(PickPurpose.DrawerFavorites) })
+
+        Spacer(Modifier.height(22.dp))
         SectionLabel("Apps")
         SettingRow("Columns", "${s.columns} across, on home and in the drawer") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

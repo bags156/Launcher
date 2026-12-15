@@ -9,6 +9,7 @@ import dev.bags156.launcher.data.BlockSize
 import dev.bags156.launcher.data.BlockType
 import dev.bags156.launcher.data.Gesture
 import dev.bags156.launcher.data.GestureAction
+import dev.bags156.launcher.data.DrawerFavorites
 import dev.bags156.launcher.data.FrequentRow
 import dev.bags156.launcher.data.LauncherData
 import dev.bags156.launcher.data.Mode
@@ -41,8 +42,9 @@ class DataTest {
             usage = mapOf("a/b#0" to 7),
             manualAt = 1234L,
             frequent = listOf("a/b#0", "c/d#0"),
+            drawerFavorites = listOf("c/d#0", "a/b#0"),
         ).let { it.copy(settings = it.settings.copy(name = "Will", columns = 5, glassHint = true, keyboardOnOpen = true,
-            pinnedRows = 3, frequentRow = false,
+            pinnedRows = 3, frequentRow = false, favoriteRows = 5, favoritesAutoFill = false,
             gestures = it.settings.gestures + (Gesture.SWIPE_DOWN to GestureAction(ActionKind.DRAWER)))) }
         val back = launcherDataFromJson(JSONObject(data.toJson().toString()))
         assertEquals(data.settings, back.settings)
@@ -53,6 +55,30 @@ class DataTest {
         assertEquals(data.usage, back.usage)
         assertEquals(data.manualAt, back.manualAt)
         assertEquals(data.frequent, back.frequent)
+        assertEquals(data.drawerFavorites, back.drawerFavorites)
+    }
+
+    @Test fun drawerFavoritesAreYoursThenOftenUsedAppsNotOnHome() {
+        val installed = setOf("a", "b", "c", "d", "e", "f")
+        val data = LauncherData(
+            drawerFavorites = listOf("c", "gone", "a"),
+            usage = mapOf("a" to 50, "b" to 40, "d" to 30, "e" to 20, "f" to 10),
+            hidden = setOf("e"),
+        )
+        // Yours first (uninstalled ones dropped), then the most used that aren't on home or already shown.
+        assertEquals(listOf("c", "a", "d", "f"), DrawerFavorites.shown(data, onHome = setOf("b"), installed = installed, size = 4))
+        assertEquals(listOf("c", "a"), DrawerFavorites.shown(data, setOf("b"), installed, 2))
+        val off = data.copy(settings = data.settings.copy(favoritesAutoFill = false))
+        assertEquals(listOf("c", "a"), DrawerFavorites.shown(off, setOf("b"), installed, 4))
+    }
+
+    @Test fun draggingAFavoriteKeepsItWhereYouPutIt() {
+        // Your two, then two filled in. Drag "a" to the end: the filled ones it passed become yours too.
+        assertEquals(listOf("c", "d", "f", "a"), DrawerFavorites.move(listOf("c", "a", "d", "f"), listOf("c", "a"), "a", 3))
+        // Drag a filled-in app to the front: it joins your list there.
+        assertEquals(listOf("d", "c", "a"), DrawerFavorites.move(listOf("c", "a", "d", "f"), listOf("c", "a"), "d", 0))
+        // Swap your own two.
+        assertEquals(listOf("a", "c"), DrawerFavorites.move(listOf("c", "a", "d"), listOf("c", "a"), "c", 1))
     }
 
     @Test fun version2FilesGetQuietModeAndLoseFrequentBlocks() {

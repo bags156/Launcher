@@ -280,6 +280,13 @@ object Demo {
                 modes = listOf(first.copy(blocks = blocks, dock = dock)) + d.modes.drop(1).map { if (it.id == "study") it.copy(enabled = true) else it },
                 usage = used.mapIndexed { i, k -> k to (30 - i * 4) }.toMap() + (dock.firstOrNull()?.let { mapOf(it to 50) } ?: emptyMap()),
                 frequent = emptyList(),
+                drawerFavorites = others.drop(8).take(3),
+                tags = buildMap {
+                    listOfNotNull(key("com.google.android.gm"), key("com.google.android.calendar"), key("com.google.android.apps.docs"))
+                        .forEach { put(it, setOf("Work")) }
+                    listOfNotNull(key("com.google.android.youtube"), key("com.google.android.apps.photos"), key("com.google.android.apps.youtube.music"))
+                        .forEach { put(it, setOf("Fun")) }
+                },
                 manualMode = "",
                 dockSeeded = true,
             )

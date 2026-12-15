@@ -178,6 +178,7 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
 
             fun openDrawer() = drawer.animateTo(1f)
             fun closeDrawer() = drawer.animateTo(0f) {
+                ui.drawerTag = null
                 ui.query = ""
                 ui.filter = dev.bags156.launcher.search.SearchFilter.ALL
                 ui.showAllApps = false

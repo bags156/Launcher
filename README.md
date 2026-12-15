@@ -18,6 +18,8 @@ Android 10 and newer.
   connects (Drive), when you pick them (Study), or with Do Not Disturb (Quiet).
 - **Minimal on Do Not Disturb.** Quiet turns the home screen into a thin clock and your pinned apps
   as plain names; the drawer lists names only. Any mode can go minimal.
+- **A drawer like Kvaesitso's.** A page of favorites (yours, topped up with apps you use often),
+  your tags as chips, then A to Z with a letter bar.
 - **Search first.** The search bar opens the drawer with the keyboard up; Enter launches the top match.
   Search covers apps (fuzzy, initials, renamed names, tags), app shortcuts, contacts, calendar
   events and Android settings. It also does sums ("1240*0.22"), unit conversions ("135 f in c"),

@@ -107,6 +107,47 @@ fi
 
 demo --es screen drawer
 shoot 04-drawer 4
+# Drawer favorites: hold the first one and drag it onto the third; then hold and let go for its menu.
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+adb shell cat /sdcard/ui.xml > ui.xml
+FAVS=$(python3 - <<'PY'
+import json, re, subprocess, xml.etree.ElementTree as ET
+try:
+    nodes = list(ET.parse("ui.xml").iter("node"))
+except ET.ParseError:
+    nodes = []
+# Favorites come right after the FAVORITES label, before the first letter header.
+seen, out = False, []
+for n in nodes:
+    t = n.get("text") or ""
+    if t == "FAVORITES": seen = True; continue
+    if seen and re.fullmatch(r"[A-Z#]", t): break
+    d = n.get("content-desc") or ""
+    if seen and d and d not in ("Edit favorites",) and n.get("clickable") == "true":
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        out.append(f"{(x1 + x2) // 2} {y1 + 70}")
+print(";".join(out[:3]))
+PY
+)
+echo "favorites: $FAVS"
+F1=$(echo "$FAVS" | cut -d';' -f1); F3=$(echo "$FAVS" | cut -d';' -f3)
+if [ -n "$F1" ] && [ -n "$F3" ]; then
+  AX=${F1% *}; AY=${F1#* }; BX=${F3% *}; BY=${F3#* }
+  adb shell input motionevent DOWN $AX $AY
+  sleep 1.0
+  for step in 1 2 3 4 5 6 7 8; do adb shell input motionevent MOVE $((AX + (BX - AX) * step / 8)) $((AY + (BY - AY) * step / 8)); done
+  shoot 04b-favorite-dragging 0
+  adb shell input motionevent UP $BX $BY
+  shoot 04c-favorite-dropped 2
+  adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout-after-favorite-drag.txt" 2>&1 || true
+  adb shell input swipe $AX $AY $AX $AY 900
+  shoot 04d-favorite-menu 2
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+fi
+tap_text "Work"
+shoot 04e-drawer-tag 2
+tap_text "Work"
+sleep 1
 adb shell input keyevent KEYCODE_BACK
 sleep 1
 

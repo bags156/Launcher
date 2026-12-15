@@ -89,6 +89,10 @@ data class Settings(
     val pinnedRows: Int = 2,
     /** A row of your most used apps under the pinned ones. */
     val frequentRow: Boolean = true,
+    /** Rows of favorites at the top of the app drawer, above A to Z. */
+    val favoriteRows: Int = 4,
+    /** Empty favorite spots fill with apps you use often that aren't already on the home screen. */
+    val favoritesAutoFill: Boolean = true,
 )
 
 data class LauncherData(
@@ -106,12 +110,15 @@ data class LauncherData(
     val manualAt: Long = 0L,
     /** The most-used row as last shown. It only changes while the screen is off (FrequentRow). */
     val frequent: List<String> = emptyList(),
+    /** Apps you put in the drawer's favorites, in order. Separate from the home screen's pinned apps. */
+    val drawerFavorites: List<String> = emptyList(),
 ) {
     fun mode(id: String): Mode? = modes.firstOrNull { it.id == id }
     /** A minimal mode with no apps of its own shows the first mode's. */
     fun pinnedOwner(mode: Mode): Mode = if (mode.minimal && mode.dock.isEmpty()) modes.firstOrNull() ?: mode else mode
     fun pinnedOf(mode: Mode): List<String> = pinnedOwner(mode).dock
     fun pinnedLimit(): Int = settings.pinnedRows * settings.columns
+    fun favoritesLimit(): Int = settings.favoriteRows * settings.columns
     fun backgroundOf(mode: Mode): Background = mode.background ?: modes.firstOrNull()?.background ?: Background()
     fun labelOf(key: String, original: String): String = renames[key]?.takeIf { it.isNotBlank() } ?: original
     fun allTags(): List<String> = tags.values.flatten().toSortedSet(String.CASE_INSENSITIVE_ORDER).toList()
@@ -287,6 +294,7 @@ fun Settings.toJson(): JSONObject = JSONObject()
     .put("onboarded", onboarded).put("searchContacts", searchContacts).put("searchCalendar", searchCalendar)
     .put("glassHint", glassHint)
     .put("pinnedRows", pinnedRows).put("frequentRow", frequentRow)
+    .put("favoriteRows", favoriteRows).put("favoritesAutoFill", favoritesAutoFill)
 
 fun settingsFromJson(o: JSONObject?): Settings {
     if (o == null) return Settings()
@@ -326,6 +334,8 @@ fun settingsFromJson(o: JSONObject?): Settings {
         glassHint = o.optBoolean("glassHint", false),
         pinnedRows = o.optInt("pinnedRows", d.pinnedRows).coerceIn(1, 3),
         frequentRow = o.optBoolean("frequentRow", d.frequentRow),
+        favoriteRows = o.optInt("favoriteRows", d.favoriteRows).coerceIn(1, 6),
+        favoritesAutoFill = o.optBoolean("favoritesAutoFill", d.favoritesAutoFill),
     )
 }
 
@@ -342,6 +352,7 @@ fun LauncherData.toJson(): JSONObject = JSONObject()
     .put("dockSeeded", dockSeeded)
     .put("manualAt", manualAt)
     .put("frequent", frequent.toJsonArray())
+    .put("drawerFavorites", drawerFavorites.toJsonArray())
 
 /**
  * 2: the keyboard no longer opens with every swipe into the drawer (0.2.0).
@@ -385,7 +396,34 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
         dockSeeded = o.optBoolean("dockSeeded", false),
         manualAt = o.optLong("manualAt", 0L),
         frequent = o.optJSONArray("frequent").strings(),
+        drawerFavorites = o.optJSONArray("drawerFavorites").strings(),
     )
+}
+
+/**
+ * The drawer's favorites page: the apps you put there, in your order, then (if auto-fill is on)
+ * the apps you use most that aren't already on the home screen, until the page is full.
+ */
+object DrawerFavorites {
+    fun shown(data: LauncherData, onHome: Set<String>, installed: Set<String>, size: Int): List<String> {
+        val mine = data.drawerFavorites.filter { it in installed && it !in data.hidden }.distinct().take(size)
+        if (!data.settings.favoritesAutoFill || mine.size >= size) return mine
+        val fill = FrequentRow.ranking(data, onHome + mine, installed).take(size - mine.size)
+        return mine + fill
+    }
+
+    /**
+     * Your list after dragging [key] onto position [target] of the page as shown. Everything up to
+     * the last app you placed is kept in that order, so it stays where you put it.
+     */
+    fun move(shown: List<String>, mine: List<String>, key: String, target: Int): List<String> {
+        val list = shown.toMutableList()
+        if (!list.remove(key)) return mine
+        list.add(target.coerceIn(0, list.size), key)
+        val keep = mine.toSet() + key
+        val last = list.indexOfLast { it in keep }
+        return list.take(last + 1)
+    }
 }
 
 /**

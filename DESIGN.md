@@ -49,6 +49,8 @@ What the research behind this launcher settled on, so later changes keep the sam
 - Minimal (any mode can be; Quiet is, with Do Not Disturb): black, a 92 dp extra-light clock, the
   date, and pinned apps as 28 sp names near the bottom. The full and minimal homes cross-fade; the
   photo fades out over 900 ms; names rise in one after another.
-- Drawer: search field, filters while typing, then Frequent and A to Z with a letter scrubber.
+- Drawer: search field at the bottom, filters while typing; otherwise tag chips, a page of
+  favorites (separate from the home rows, auto-filled with often-used apps not already on home),
+  then A to Z with a letter scrubber that jumps past the favorites.
   Work and private profiles get their own sections.
 - Pages slide in from the right; sheets rise from the bottom.

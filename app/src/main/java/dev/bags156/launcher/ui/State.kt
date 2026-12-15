@@ -38,12 +38,15 @@ sealed class Sheet {
 sealed class PickPurpose {
     data class BlockApps(val blockId: String) : PickPurpose()
     data object Dock : PickPurpose()
+    data object DrawerFavorites : PickPurpose()
     data class FocusApps(val modeId: String) : PickPurpose()
     data class GestureApp(val gesture: Gesture) : PickPurpose()
 }
 
 /** Screen-level state that isn't saved: which page or sheet is open, edit mode, the search text. */
 class UiState {
+    /** A tag chosen in the drawer: shows only that tag's apps. */
+    var drawerTag by mutableStateOf<String?>(null)
     var page by mutableStateOf(Page.HOME)
     var editModeId by mutableStateOf("")
     var editing by mutableStateOf(false)
@@ -68,6 +71,7 @@ class UiState {
     /** Back to the plain home screen: used by the Home button. */
     fun reset() {
         sheet = null
+        drawerTag = null
         editing = false
         selectedBlock = null
         page = if (page == Page.ONBOARDING) Page.ONBOARDING else Page.HOME

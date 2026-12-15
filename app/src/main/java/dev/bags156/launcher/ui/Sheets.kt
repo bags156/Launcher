@@ -249,6 +249,17 @@ private fun AppMenuSheet(app: AppEntry, sheet: Sheet.AppMenu, data: LauncherData
             }
             ui.sheet = null
         })
+        val favorite = app.key in data.drawerFavorites
+        add(Triple(Glyph.star, if (favorite) "Remove from drawer favorites" else "Add to drawer favorites") {
+            if (!favorite && data.drawerFavorites.size >= data.favoritesLimit()) {
+                ui.toast("Drawer favorites are full. Remove one or add a row in Look.")
+            } else {
+                actions.store.update { d ->
+                    d.copy(drawerFavorites = if (favorite) d.drawerFavorites - app.key else (d.drawerFavorites + app.key).distinct())
+                }
+            }
+            ui.sheet = null
+        })
         add(Triple(Glyph.pencil, "Rename") { ui.sheet = Sheet.Rename(app.key) })
         add(Triple(Glyph.tag, "Tags") { ui.sheet = Sheet.Tags(app.key) })
         val hidden = app.key in data.hidden
@@ -419,6 +430,7 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
     val initial: List<String> = when (purpose) {
         is PickPurpose.BlockApps -> mode.blocks.firstOrNull { it.id == purpose.blockId }?.apps.orEmpty()
         PickPurpose.Dock -> data.pinnedOf(mode)
+        PickPurpose.DrawerFavorites -> data.drawerFavorites
         is PickPurpose.FocusApps -> data.mode(purpose.modeId)?.focusApps.orEmpty()
         is PickPurpose.GestureApp -> emptyList()
     }
@@ -427,12 +439,14 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
     val title = when (purpose) {
         is PickPurpose.BlockApps -> "Choose apps"
         PickPurpose.Dock -> "Pinned apps"
+        PickPurpose.DrawerFavorites -> "Drawer favorites"
         is PickPurpose.FocusApps -> "Apps for ${data.mode(purpose.modeId)?.name ?: "this mode"}"
         is PickPurpose.GestureApp -> "Open which app?"
     }
     SheetTitle(title, when {
         single -> null
         purpose == PickPurpose.Dock -> "Tap in the order you want them. Up to ${data.pinnedLimit()}."
+        purpose == PickPurpose.DrawerFavorites -> "Tap in the order you want them. Up to ${data.favoritesLimit()}."
         else -> "Tap in the order you want them."
     })
     TextInput(query, { query = it }, "Search", capitalize = false)
@@ -474,6 +488,7 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
             when (purpose) {
                 is PickPurpose.BlockApps -> actions.store.updateBlock(mode.id, purpose.blockId) { it.copy(apps = picked) }
                 PickPurpose.Dock -> actions.store.updateMode(data.pinnedOwner(mode).id) { it.copy(dock = picked.take(data.pinnedLimit())) }
+                PickPurpose.DrawerFavorites -> actions.store.update { it.copy(drawerFavorites = picked.take(data.favoritesLimit())) }
                 is PickPurpose.FocusApps -> actions.store.updateMode(purpose.modeId) { it.copy(focusApps = picked) }
                 is PickPurpose.GestureApp -> Unit
             }
