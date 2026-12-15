@@ -30,7 +30,7 @@ tap_text() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   adb shell cat /sdcard/ui.xml > ui.xml
   local point
-  point=$(python3 - "$1" <<'PY'
+  point=$(python3 - "$1" "${2:-first}" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 needle = sys.argv[1].lower()
 try:
@@ -40,7 +40,10 @@ except ET.ParseError:
 def label(n): return ((n.get("text") or "") + " " + (n.get("content-desc") or "")).lower()
 exact = [n for n in nodes if needle == (n.get("text") or "").lower() or needle == (n.get("content-desc") or "").lower()]
 partial = [n for n in nodes if needle in label(n)]
-for node in (exact or partial)[:1]:
+pick = (exact or partial)
+if len(sys.argv) > 2 and sys.argv[2] == "last":
+    pick = pick[-1:]
+for node in pick[:1]:
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
     print((x1 + x2) // 2, (y1 + y2) // 2)
 PY
@@ -118,7 +121,7 @@ adb shell input text analog
 sleep 2
 adb shell input keyevent KEYCODE_BACK
 shoot 19b-widget-search 2
-tap_text "Analog" || true
+tap_text "Analog" last || true
 sleep 2
 shoot 20-bind-dialog 2
 tap_text "Create" || true

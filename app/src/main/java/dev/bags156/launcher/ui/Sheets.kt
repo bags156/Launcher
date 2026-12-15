@@ -352,13 +352,19 @@ private fun WidgetPickerSheet(ui: UiState, actions: Actions) {
     SheetTitle("Widgets", "Pick one to place on your home screen.")
     TextInput(query, { query = it }, "Search widgets", capitalize = false)
     Spacer(Modifier.height(12.dp))
-    val shown = providers.filter { query.isBlank() || Fuzzy.score(query, it.first) > 0 || it.second.any { w -> Fuzzy.score(query, w.loadLabel(context.packageManager)) > 0 } }
+    // Typing an app's name shows all its widgets; typing a widget's name shows just the matching ones.
+    val shown = if (query.isBlank()) providers else providers.mapNotNull { (appLabel, list) ->
+        if (Fuzzy.score(query, appLabel) >= 500) appLabel to list
+        else list.filter { w -> Fuzzy.score(query, w.loadLabel(context.packageManager)) >= 300 }
+            .takeIf { it.isNotEmpty() }?.let { appLabel to it }
+    }
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         shown.forEach { (appLabel, list) ->
             item(key = "h_$appLabel") { Text(appLabel, style = Type.label.copy(color = Ink.Faint), modifier = Modifier.padding(top = 10.dp, start = 4.dp)) }
             items(list, key = { it.provider.flattenToString() + it.profile.hashCode() }) { info -> WidgetRow(info) { ui.sheet = null; actions.requestWidget(info) } }
         }
         if (providers.isEmpty()) item { Text("Looking for widgets…", style = Type.small) }
+        else if (shown.isEmpty()) item { Text("No widgets match “$query”.", style = Type.small, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
     }
 }
 
