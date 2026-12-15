@@ -267,7 +267,7 @@ fun Drawer(
                 )
                 if (ui.query.isEmpty()) Text(
                     if (allowed != null) "Search ${mode.name.lowercase()} apps" else "Search apps, people, settings…",
-                    style = Type.body.copy(fontSize = 17.sp, color = Ink.Ghost),
+                    style = Type.body.copy(fontSize = 17.sp, color = if (LocalOnPhoto.current) Ink.Muted else Ink.Ghost),
                 )
             }
             if (ui.query.isNotEmpty()) {

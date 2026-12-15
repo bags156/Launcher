@@ -65,8 +65,8 @@ object Backgrounds {
         small.getPixels(px, 0, w, 0, 0, w, h)
         val tmp = IntArray(w * h)
         repeat(3) {
-            boxPass(px, tmp, w, h, 3, horizontal = true)
-            boxPass(tmp, px, w, h, 3, horizontal = false)
+            boxPass(px, tmp, w, h, 5, horizontal = true)
+            boxPass(tmp, px, w, h, 5, horizontal = false)
         }
         small.setPixels(px, 0, w, 0, 0, w, h)
         return small

@@ -159,6 +159,7 @@ echo "note at: $POINT"
 if [ -n "$POINT" ]; then
   X=${POINT% *}; Y=${POINT#* }
   # Hold still past the long-press, then move: one continuous gesture.
+  adb logcat -c || true
   adb shell input motionevent DOWN $X $Y
   sleep 1.2
   for step in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell input motionevent MOVE $X $((Y + step * 45)); sleep 0.05; done
@@ -166,6 +167,7 @@ if [ -n "$POINT" ]; then
   adb shell input motionevent UP $X $((Y + 540))
   shoot 16d-dropped 2
   adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout-after-drag.txt" 2>&1 || true
+  adb logcat -d -s LauncherGestures > "$OUT/gestures-drag.txt" || true
   tap_text "Done"
   sleep 1
 fi
@@ -196,6 +198,7 @@ tap_text "Done"
 shoot 22-home-with-widget 3
 adb shell input swipe $((W / 2)) $((H * 60 / 100)) $((W / 2)) $((H * 30 / 100)) 400
 shoot 22b-home-scrolled 2
+adb shell input keyevent KEYCODE_HOME; sleep 2
 # The mode menu from the chip at the top.
 tap_text "Everyday"
 shoot 23-mode-menu 3

@@ -359,17 +359,21 @@ private fun HomeScreen(
         val order = actions.store.data.modes.firstOrNull { it.id == mode.id }?.blocks?.map { it.id } ?: return
         val from = order.indexOf(id)
         if (from < 0) return
-        val target = order.withIndex().firstOrNull { (i, other) ->
-            if (other == id) return@firstOrNull false
-            val r = bounds[other] ?: return@firstOrNull false
-            if (!r.contains(center)) return@firstOrNull false
-            val sameRow = abs(r.top - slot.top) < 2f
-            if (i > from) {
-                if (sameRow) center.x > r.center.x else center.y > r.center.y
-            } else {
-                if (sameRow) center.x < r.center.x else center.y < r.center.y
-            }
-        }?.value ?: return
+        // The block in the row under the dragged card's middle that's nearest sideways (a full-width
+        // card passes between two half-width ones, so it can't require containing the point).
+        val over = order.withIndex()
+            .filter { (_, other) -> other != id && bounds[other]?.let { center.y in it.top..it.bottom } == true }
+            .minByOrNull { (_, other) -> abs(bounds.getValue(other).center.x - center.x) } ?: return
+        val r = bounds.getValue(over.value)
+        val sameRow = abs(r.top - slot.top) < 2f
+        val crossed = if (over.index > from) {
+            if (sameRow) center.x > r.center.x else center.y > r.center.y
+        } else {
+            if (sameRow) center.x < r.center.x else center.y < r.center.y
+        }
+        if (!crossed) return
+        val target = over.value
+        debugLog { "reorder $id -> before/after $target" }
         lastSwap = now
         Haptics.tick(view)
         actions.store.updateMode(mode.id) { m ->
