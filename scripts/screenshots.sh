@@ -123,13 +123,14 @@ for n in nodes:
     if t == "FAVORITES": seen = True; continue
     if seen and re.fullmatch(r"[A-Z#]", t): break
     d = n.get("content-desc") or ""
-    if seen and d and d not in ("Edit favorites",) and n.get("clickable") == "true":
+    if seen and d and d != "Edit favorites":
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
         out.append(f"{(x1 + x2) // 2} {y1 + 70}")
 print(";".join(out[:3]))
 PY
 )
 echo "favorites: $FAVS"
+cp ui.xml "$OUT/ui-drawer.xml" || true
 F1=$(echo "$FAVS" | cut -d';' -f1); F3=$(echo "$FAVS" | cut -d';' -f3)
 if [ -n "$F1" ] && [ -n "$F3" ]; then
   AX=${F1% *}; AY=${F1#* }; BX=${F3% *}; BY=${F3#* }
