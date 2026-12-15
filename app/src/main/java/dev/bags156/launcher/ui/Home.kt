@@ -81,6 +81,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -517,7 +520,27 @@ private fun HomeScreen(
                 MinimalHome(env, ui, actions, connection) { ui.searchWithKeyboard = true; ui.drawerRequested++ }
             } else Column(Modifier.fillMaxSize()) {
                 Box(dragOpen) { Header(env, ui) }
-                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { viewport = it.boundsInRoot() }) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .onGloballyPositioned { viewport = it.boundsInRoot() }
+                        // When blocks run past the space, they fade out above your apps instead of being cut.
+                        .graphicsLayer {
+                            compositingStrategy = if (scroll.canScrollForward) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            if (scroll.canScrollForward) {
+                                val fade = 40.dp.toPx()
+                                drawRect(
+                                    Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - fade, endY = size.height),
+                                    topLeft = Offset(0f, size.height - fade),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                        }
+                ) {
                     Column(
                         Modifier
                             .fillMaxSize()

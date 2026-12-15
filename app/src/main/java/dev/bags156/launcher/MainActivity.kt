@@ -244,7 +244,7 @@ class MainActivity : ComponentActivity() {
         ).distinct()
         val dock = wanted.mapNotNull { pkg -> apps.firstOrNull { it.pkg == pkg && it.profile == Profile.PERSONAL }?.key }
         app.store.update { d ->
-            d.copy(dockSeeded = true, modes = d.modes.map { m -> if (m.dock.isEmpty()) m.copy(dock = dock) else m })
+            d.copy(dockSeeded = true, modes = d.modes.map { m -> if (m.dock.isEmpty() && !m.minimal) m.copy(dock = dock) else m })
         }
     }
 

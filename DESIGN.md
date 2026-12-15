@@ -20,7 +20,7 @@ What the research behind this launcher settled on, so later changes keep the sam
    a photo gets a soft shadow. One accent, used sparingly, taken from the photo when there is one.
 5. **Type leads.** Inter with tabular figures, a big extra-light clock, small spaced capitals for
    labels. Icons are line drawings at the text's stroke weight.
-6. **Search is the fastest path.** The dock's search button opens the drawer with the keyboard;
+6. **Search is the fastest path.** The search bar under your apps opens the drawer with the keyboard;
    a swipe opens it to browse. The field sits at the bottom, under the thumb. Enter opens the top
    match, and search reaches past apps to everything on the phone (Kvaesitso).
 7. **Private by construction.** No INTERNET permission. Anything online is handed to the browser.
@@ -42,8 +42,13 @@ What the research behind this launcher settled on, so later changes keep the sam
 
 ## Layout
 
-- Home: header (mode chip), blocks in a two-column flow, dock. Blocks are direct children of one
-  layout so they keep identity and slide on a spring when reordered.
+- Home: header (mode chip), blocks in a two-column flow, open space, then the app rows (pinned,
+  then most used) and the search bar. Blocks are direct children of one layout so they keep
+  identity and slide on a spring when reordered. Things you look at sit high; things you tap sit
+  in the bottom third, where the thumb is.
+- Minimal (any mode can be; Quiet is, with Do Not Disturb): black, a 92 dp extra-light clock, the
+  date, and pinned apps as 28 sp names near the bottom. The full and minimal homes cross-fade; the
+  photo fades out over 900 ms; names rise in one after another.
 - Drawer: search field, filters while typing, then Frequent and A to Z with a letter scrubber.
   Work and private profiles get their own sections.
 - Pages slide in from the right; sheets rise from the bottom.
