@@ -125,10 +125,16 @@ tap_text "Analog" last || true
 sleep 2
 shoot 20-bind-dialog 2
 tap_text "Create" || true
-tap_text "Allow" || true
+sleep 3
+# The clock widget asks for a face first; pick one and it returns to the home screen.
+tap_text "Scallop" || true
+sleep 2
+tap_text "Done" || true
 shoot 21-widget-added 4
 tap_text "Done"
 shoot 22-home-with-widget 3
+adb shell input swipe $((W / 2)) $((H * 60 / 100)) $((W / 2)) $((H * 30 / 100)) 400
+shoot 22b-home-scrolled 2
 # The mode menu from the chip at the top.
 tap_text "Everyday"
 shoot 23-mode-menu 3
