@@ -429,7 +429,7 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
                     key != null -> "Choose an installed app"
                     else -> "Automatic"
                 }
-                SettingRow(tile.label, subtitle, Glyph.apps, onClick = { ui.sheet = Sheet.PickApps(PickPurpose.DriveApp(tile)) })
+                SettingRow("${tile.label} app", subtitle, Glyph.apps, onClick = { ui.sheet = Sheet.PickApps(PickPurpose.DriveApp(tile)) })
             }
         }
         Spacer(Modifier.height(16.dp))

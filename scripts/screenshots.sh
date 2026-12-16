@@ -180,7 +180,7 @@ demo --ez androidAuto true
 wait_for_drive on
 shoot 39-drive 2
 tap_text "Drive settings" exact || exit 1
-tap_text "Maps" exact || exit 1
+tap_text "Maps app" exact || exit 1
 tap_text "Chrome" exact || exit 1
 sleep 1
 adb exec-out run-as "$PKG" cat files/launcher.json > "$OUT/drive-shortcut.txt"
