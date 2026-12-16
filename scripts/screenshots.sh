@@ -284,6 +284,19 @@ shoot 23-mode-menu 3
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout.txt" 2>&1 || true
 
+# The minute turning on the glass clock: frames just before, during and after.
+demo --es screen home
+sleep 1
+SEC=$(adb shell date +%S | tr -d '\r')
+WAIT=$((59 - 10#$SEC))
+[ "$WAIT" -gt 0 ] && sleep $WAIT
+adb exec-out screencap -p > "$OUT/30a-minute-before.png"
+sleep 0.9
+adb exec-out screencap -p > "$OUT/30b-minute-turning.png"
+adb exec-out screencap -p > "$OUT/30c-minute-turning.png"
+sleep 1
+adb exec-out screencap -p > "$OUT/30d-minute-after.png"
+
 # Scroll the drawer down, close it, open it again: it should open at the top.
 demo --es screen drawer
 sleep 2
