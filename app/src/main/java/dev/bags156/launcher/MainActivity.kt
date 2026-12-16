@@ -32,6 +32,7 @@ import dev.bags156.launcher.data.Background
 import dev.bags156.launcher.system.Backgrounds
 import dev.bags156.launcher.data.BlockType
 import dev.bags156.launcher.data.ModeResolver
+import dev.bags156.launcher.data.DRIVE_MODE_ID
 import dev.bags156.launcher.data.Profile
 import dev.bags156.launcher.data.newId
 import dev.bags156.launcher.search.SearchFilter
@@ -95,9 +96,10 @@ class MainActivity : ComponentActivity() {
         // Window: wallpaper shows through only when a mode asks for it; the status bar follows Look.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(app.store.state, Bluetooth.connected, Dnd.since) { data, bt, dnd ->
-                    val mode = ModeResolver.resolve(data, LocalDateTime.now(), bt, dnd)
-                    Pair(data.backgroundOf(mode).kind == BackgroundKind.WALLPAPER, data.settings.showStatusBar)
+                combine(app.store.state, Bluetooth.connected, Dnd.since, app.drive.session) { data, bt, dnd, drive ->
+                    val mode = ModeResolver.resolve(data, LocalDateTime.now(), bt, dnd, drive)
+                    val wallpaper = mode.id != DRIVE_MODE_ID && data.backgroundOf(mode).kind == BackgroundKind.WALLPAPER
+                    Pair(wallpaper, data.settings.showStatusBar)
                 }.distinctUntilChanged().collect { (wallpaper, statusBar) ->
                     window.setBackgroundDrawable(ColorDrawable(if (wallpaper) Color.TRANSPARENT else Color.BLACK))
                     val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -240,7 +242,7 @@ class MainActivity : ComponentActivity() {
         val density = resources.displayMetrics.density
         val height = ((info?.minHeight ?: 300) / density).toInt().coerceIn(110, 360)
         val data = app.store.data
-        val mode = ModeResolver.resolve(data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value)
+        val mode = app.currentMode(data)
         app.store.updateMode(mode.id) { it.copy(blocks = it.blocks + Block(id = newId(), type = BlockType.WIDGET, widgetId = id, heightDp = height)) }
         pendingWidgetId = -1
         ui.toast("Widget added. Long-press it to move it.")
@@ -279,6 +281,12 @@ class MainActivity : ComponentActivity() {
 /** Debug builds only: sample content and a starting screen, for CI screenshots. */
 object Demo {
     fun apply(activity: MainActivity, app: LauncherApp, ui: UiState, intent: Intent) {
+        if (intent.hasExtra("androidAuto")) {
+            app.store.updateMode(DRIVE_MODE_ID) { it.copy(enabled = !intent.getBooleanExtra("disableDrive", false)) }
+            app.drive.simulateProjection(intent.getBooleanExtra("androidAuto", false))
+            ui.reset()
+            return
+        }
         val apps = app.apps.apps.value
         fun key(vararg pkgs: String) = pkgs.firstNotNullOfOrNull { p -> apps.firstOrNull { it.pkg == p }?.key }
         val first4 = listOfNotNull(

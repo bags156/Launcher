@@ -426,13 +426,14 @@ private fun WidgetRow(info: AppWidgetProviderInfo, onClick: () -> Unit) {
 
 @Composable
 private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, editMode: Mode, apps: List<AppEntry>, ui: UiState, actions: Actions) {
-    val single = purpose is PickPurpose.GestureApp
+    val single = purpose is PickPurpose.GestureApp || purpose is PickPurpose.DriveApp
     val initial: List<String> = when (purpose) {
         is PickPurpose.BlockApps -> mode.blocks.firstOrNull { it.id == purpose.blockId }?.apps.orEmpty()
         PickPurpose.Dock -> data.pinnedOf(mode)
         PickPurpose.DrawerFavorites -> data.drawerFavorites
         is PickPurpose.FocusApps -> data.mode(purpose.modeId)?.focusApps.orEmpty()
         is PickPurpose.GestureApp -> emptyList()
+        is PickPurpose.DriveApp -> listOfNotNull(data.settings.driveApps[purpose.tile])
     }
     val chosen = remember { mutableStateListOf<String>().apply { addAll(initial) } }
     var query by remember { mutableStateOf("") }
@@ -442,6 +443,7 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
         PickPurpose.DrawerFavorites -> "Drawer favorites"
         is PickPurpose.FocusApps -> "Apps for ${data.mode(purpose.modeId)?.name ?: "this mode"}"
         is PickPurpose.GestureApp -> "Open which app?"
+        is PickPurpose.DriveApp -> "Choose ${purpose.tile.label} app"
     }
     SheetTitle(title, when {
         single -> null
@@ -450,6 +452,12 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
         else -> "Tap in the order you want them."
     })
     TextInput(query, { query = it }, "Search", capitalize = false)
+    if (purpose is PickPurpose.DriveApp) {
+        SettingRow("Use automatic app", null, Glyph.car, onClick = {
+            actions.store.updateSettings { it.copy(driveApps = it.driveApps - purpose.tile) }
+            ui.sheet = null
+        })
+    }
     Spacer(Modifier.height(12.dp))
     val list = apps.filter { query.isBlank() || Fuzzy.score(query, data.labelOf(it.key, it.label)) > 0 }
         .sortedByDescending { if (query.isBlank()) 0 else Fuzzy.score(query, data.labelOf(it.key, it.label)) }
@@ -458,20 +466,27 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
             val idx = chosen.indexOf(app.key)
             val accent = LocalAccent.current
             val bg by animateColorAsState(if (idx >= 0) accent.copy(alpha = 0.12f) else Color.Transparent, Motion.effects(), label = "pick")
+            val select: () -> Unit = {
+                when (purpose) {
+                    is PickPurpose.GestureApp -> {
+                        actions.store.updateSettings { s -> s.copy(gestures = s.gestures + (purpose.gesture to GestureAction(ActionKind.APP, app.key))) }
+                        ui.sheet = null
+                    }
+                    is PickPurpose.DriveApp -> {
+                        actions.store.updateSettings { it.copy(driveApps = it.driveApps + (purpose.tile to app.key)) }
+                        ui.sheet = null
+                    }
+                    else -> if (idx >= 0) chosen.remove(app.key) else chosen.add(app.key)
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg)
-                    .tap {
-                        if (single) {
-                            val p = purpose as PickPurpose.GestureApp
-                            actions.store.updateSettings { s -> s.copy(gestures = s.gestures + (p.gesture to GestureAction(ActionKind.APP, app.key))) }
-                            ui.sheet = null
-                        } else if (idx >= 0) chosen.remove(app.key) else chosen.add(app.key)
-                    }
+                    .tap(onClick = select)
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                AppIcon(app, data.labelOf(app.key, app.label), 38.dp, data.settings.iconStyle, showLabel = false) { _ -> }
+                AppIcon(app, data.labelOf(app.key, app.label), 38.dp, data.settings.iconStyle, showLabel = false) { select() }
                 Text(data.labelOf(app.key, app.label), style = Type.body, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!single) Box(
                     Modifier.size(24.dp).clip(CircleShape).background(if (idx >= 0) accent else Color.Transparent)
@@ -490,7 +505,7 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
                 PickPurpose.Dock -> actions.store.updateMode(data.pinnedOwner(mode).id) { it.copy(dock = picked.take(data.pinnedLimit())) }
                 PickPurpose.DrawerFavorites -> actions.store.update { it.copy(drawerFavorites = picked.take(data.favoritesLimit())) }
                 is PickPurpose.FocusApps -> actions.store.updateMode(purpose.modeId) { it.copy(focusApps = picked) }
-                is PickPurpose.GestureApp -> Unit
+                is PickPurpose.GestureApp, is PickPurpose.DriveApp -> Unit
             }
             ui.sheet = null
         }
@@ -510,7 +525,7 @@ private fun ModeMenuSheet(data: LauncherData, mode: Mode, ui: UiState, actions: 
         Spacer(Modifier.height(6.dp))
     }
     data.modes.filter { it.enabled || it.id == mode.id }.forEach { m ->
-        ModeRow(Glyph.mode(m.icon), m.name, ModeResolver.describe(m), selected = m.id == mode.id, accent = accent) {
+        ModeRow(Glyph.mode(m.icon), m.name, ModeResolver.describe(m, data.settings.driveAndroidAuto), selected = m.id == mode.id, accent = accent) {
             actions.switchMode(m); ui.sheet = null
         }
     }

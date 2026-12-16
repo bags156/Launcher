@@ -16,6 +16,7 @@ import dev.bags156.launcher.data.FrequentRow
 import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.system.Bluetooth
 import dev.bags156.launcher.system.Dnd
+import dev.bags156.launcher.system.DriveConnection
 import dev.bags156.launcher.system.Media
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,8 @@ class LauncherApp : Application() {
     lateinit var store: Store
         private set
     lateinit var apps: AppRepository
+        private set
+    lateinit var drive: DriveConnection
         private set
     lateinit var widgetHost: AppWidgetHost
         private set
@@ -43,19 +46,27 @@ class LauncherApp : Application() {
         widgetManager = AppWidgetManager.getInstance(this)
         widgetHost = AppWidgetHost(this, WIDGET_HOST_ID)
         Bluetooth.start(this)
+        drive = DriveConnection(this, store, scope)
         Media.start(this)
         Dnd.start(this)
         // The most-used row only changes while the screen is off, so apps never shift under your thumb.
         ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = refreshFrequentRow()
+            override fun onReceive(context: Context, intent: Intent) {
+                val previousMode = currentMode(store.data)
+                drive.screenOff()
+                refreshFrequentRow(previousMode)
+            }
         }, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    fun refreshFrequentRow() {
+    fun currentMode(data: dev.bags156.launcher.data.LauncherData) =
+        ModeResolver.resolve(data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value, drive.session.value)
+
+    fun refreshFrequentRow(previousMode: dev.bags156.launcher.data.Mode? = null) {
         val installed = apps.apps.value.map { it.key }.toSet()
         if (installed.isEmpty()) return
         store.update { d ->
-            val mode = ModeResolver.resolve(d, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value)
+            val mode = previousMode ?: currentMode(d)
             val ranking = FrequentRow.ranking(d, d.pinnedOf(mode).toSet(), installed)
             val row = FrequentRow.update(d.frequent, ranking, d.settings.columns)
             if (row == d.frequent) d else d.copy(frequent = row)

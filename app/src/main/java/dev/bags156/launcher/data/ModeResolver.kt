@@ -3,16 +3,24 @@ package dev.bags156.launcher.data
 import java.time.LocalDateTime
 
 /**
- * Picks the mode to show. Do Not Disturb wins over everything except a mode picked by hand after it
- * came on; then a mode picked by hand, a Bluetooth mode whose device is connected, the first
- * time-based mode whose window contains now, and finally the first mode.
+ * Android Auto can select Drive first. Otherwise Do Not Disturb wins unless a mode was selected
+ * after it came on, followed by a manual choice, Bluetooth, a schedule, or the first mode.
  *
  * [dndSince] is when Do Not Disturb came on, or 0 while it's off.
  */
 object ModeResolver {
-    fun resolve(data: LauncherData, now: LocalDateTime, connectedBt: Set<String>, dndSince: Long = 0L): Mode {
-        val modes = data.modes
+    fun resolve(
+        data: LauncherData,
+        now: LocalDateTime,
+        connectedBt: Set<String>,
+        dndSince: Long = 0L,
+        drive: DriveSession = DriveSession(),
+    ): Mode {
+        val modes = if (drive.paused) data.modes.filterNot { it.id == DRIVE_MODE_ID } else data.modes
         if (modes.isEmpty()) return Mode(id = "everyday", name = "Everyday")
+        if (drive.link == DriveLink.ANDROID_AUTO && data.settings.driveAndroidAuto) {
+            modes.firstOrNull { it.id == DRIVE_MODE_ID && it.enabled }?.let { return it }
+        }
         val manual = if (data.manualMode.isNotEmpty()) modes.firstOrNull { it.id == data.manualMode } else null
         val quiet = if (dndSince > 0L) modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.DND } else null
         if (manual != null && (quiet == null || data.manualAt >= dndSince)) return manual
@@ -45,21 +53,30 @@ object ModeResolver {
      * Returns the id to pick by hand, or "" when that step lands on the mode that would show anyway,
      * so stepping back to it hands control back to your schedules and triggers.
      */
-    fun step(data: LauncherData, now: LocalDateTime, connectedBt: Set<String>, dndSince: Long, direction: Int): String {
-        val enabled = data.modes.filterIndexed { i, m -> m.enabled || i == 0 }
+    fun step(data: LauncherData, now: LocalDateTime, connectedBt: Set<String>, dndSince: Long, direction: Int, drive: DriveSession = DriveSession()): String {
+        val enabled = data.modes.filterIndexed { i, m ->
+            (m.enabled || i == 0) && (!drive.paused || m.id != DRIVE_MODE_ID)
+        }
         if (enabled.size < 2) return data.manualMode
-        val current = resolve(data, now, connectedBt, dndSince)
+        val current = resolve(data, now, connectedBt, dndSince, drive)
         val i = enabled.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
         val next = enabled[(i + direction).mod(enabled.size)]
-        val automatic = resolve(data.copy(manualMode = ""), now, connectedBt, dndSince)
+        val automatic = resolve(data.copy(manualMode = ""), now, connectedBt, dndSince, drive)
         return if (next.id == automatic.id) "" else next.id
     }
 
-    fun describe(mode: Mode): String = when (mode.trigger) {
-        TriggerKind.MANUAL -> "When you pick it"
-        TriggerKind.BLUETOOTH -> if (mode.btName.isNotBlank()) "When ${mode.btName} connects" else "When your car connects"
-        TriggerKind.TIME -> "${days(mode.days)}, ${clock(mode.startMin)} to ${clock(mode.endMin)}"
-        TriggerKind.DND -> "When Do Not Disturb is on"
+    fun describe(mode: Mode, driveAndroidAuto: Boolean = true): String {
+        if (mode.id == DRIVE_MODE_ID && driveAndroidAuto) {
+            return if (mode.trigger == TriggerKind.BLUETOOTH && mode.btName.isNotBlank()) {
+                "Android Auto or ${mode.btName}"
+            } else "When Android Auto connects"
+        }
+        return when (mode.trigger) {
+            TriggerKind.MANUAL -> "When you pick it"
+            TriggerKind.BLUETOOTH -> if (mode.btName.isNotBlank()) "When ${mode.btName} connects" else "When your car connects"
+            TriggerKind.TIME -> "${days(mode.days)}, ${clock(mode.startMin)} to ${clock(mode.endMin)}"
+            TriggerKind.DND -> "When Do Not Disturb is on"
+        }
     }
 
     fun days(mask: Int): String {

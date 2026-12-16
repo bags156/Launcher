@@ -60,6 +60,8 @@ import dev.bags156.launcher.data.AppEntry
 import dev.bags156.launcher.data.Background
 import dev.bags156.launcher.data.BackgroundKind
 import dev.bags156.launcher.data.ClockStyle
+import dev.bags156.launcher.data.DRIVE_MODE_ID
+import dev.bags156.launcher.data.DriveTile
 import dev.bags156.launcher.data.Gesture
 import dev.bags156.launcher.data.GestureAction
 import dev.bags156.launcher.data.IconShape
@@ -372,7 +374,10 @@ private fun ModesPage(data: LauncherData, current: Mode, ui: UiState, actions: A
                         if (now) Text("On now", style = Type.tiny.copy(color = Ink.Black, fontWeight = FontWeight.Medium),
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(accent).padding(horizontal = 7.dp, vertical = 2.dp))
                     }
-                    Text(if (i == 0) "When no other mode is on" else ModeResolver.describe(m), style = Type.tiny.copy(color = Ink.Text2))
+                    Text(
+                        if (i == 0) "When no other mode is on" else ModeResolver.describe(m, data.settings.driveAndroidAuto),
+                        style = Type.tiny.copy(color = Ink.Text2),
+                    )
                     Text(
                         (if (m.minimal) "Minimal" else if (m.blocks.size == 1) "1 block" else "${m.blocks.size} blocks") +
                             if (m.focusApps.isNotEmpty()) " · ${m.focusApps.size} apps only" else "",
@@ -413,6 +418,20 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
 
     PageScaffold(m.name.ifBlank { "Mode" }, back) {
         TextInput(name, { name = it; update { mm -> mm.copy(name = it.ifBlank { "Mode" }) } }, "Name")
+        if (m.id == DRIVE_MODE_ID) {
+            Spacer(Modifier.height(22.dp))
+            SectionLabel("Drive shortcuts")
+            for (tile in DriveTile.entries) {
+                val key = data.settings.driveApps[tile]
+                val entry = key?.let(actions.apps::byKey)
+                val subtitle = when {
+                    entry != null -> data.labelOf(entry.key, entry.label)
+                    key != null -> "Choose an installed app"
+                    else -> "Automatic"
+                }
+                SettingRow("${tile.label} app", subtitle, Glyph.apps, onClick = { ui.sheet = Sheet.PickApps(PickPurpose.DriveApp(tile)) })
+            }
+        }
         Spacer(Modifier.height(16.dp))
         SectionLabel("Icon")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -430,6 +449,13 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
 
         Spacer(Modifier.height(22.dp))
         SectionLabel("Turns on")
+        if (m.id == DRIVE_MODE_ID) {
+            SettingRow("Android Auto", "Shows Drive when Android Auto connects") {
+                Toggle(data.settings.driveAndroidAuto, { on ->
+                    actions.store.updateSettings { it.copy(driveAndroidAuto = on) }
+                }, "Android Auto")
+            }
+        }
         if (isDefault) {
             Text("This is your main mode. It shows whenever no other mode is on.", style = Type.small)
         } else {
@@ -490,6 +516,8 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
                 }
             }
         }
+
+        if (m.id == DRIVE_MODE_ID) return@PageScaffold
 
         Spacer(Modifier.height(22.dp))
         SectionLabel("Look")

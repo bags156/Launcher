@@ -11,6 +11,7 @@ import dev.bags156.launcher.data.Gesture
 import dev.bags156.launcher.data.GestureAction
 import dev.bags156.launcher.data.DrawerFavorites
 import dev.bags156.launcher.data.Settings
+import dev.bags156.launcher.data.DriveTile
 import dev.bags156.launcher.data.IconShape
 import dev.bags156.launcher.data.IconStyle
 import dev.bags156.launcher.data.appIconCacheKey
@@ -32,6 +33,18 @@ import org.junit.Test
 import java.time.LocalDateTime
 
 class DataTest {
+    @Test fun driveShortcutsAndAndroidAutoChoiceSurviveBackup() {
+        val settings = Settings(driveAndroidAuto = false, driveApps = mapOf(DriveTile.MAPS to "maps/Main#0"))
+        val backup = LauncherData(settings = settings).toJson()
+        assertEquals(settings, launcherDataFromJson(JSONObject(backup.toString())).settings)
+        val old = backup.optJSONObject("settings")!!
+        old.remove("driveAndroidAuto")
+        old.remove("driveApps")
+        val restored = launcherDataFromJson(backup).settings
+        assertTrue(restored.driveAndroidAuto)
+        assertTrue(restored.driveApps.isEmpty())
+    }
+
     @Test fun roundTripKeepsEverything() {
         val modes = defaultModes().toMutableList()
         modes[0] = modes[0].copy(

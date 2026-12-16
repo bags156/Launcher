@@ -18,6 +18,9 @@ Android 10 and newer.
   connects (Drive), when you pick them (Study), or with Do Not Disturb (Quiet).
 - **Minimal on Do Not Disturb.** Quiet turns the home screen into a thin clock and your pinned apps
   as plain names; the drawer lists names only. Any mode can go minimal.
+- **Drive.** Enable it in Modes for a black home screen with a thin clock and four configurable
+  shortcuts. Android Auto can turn it on, and the selected car's Bluetooth still works. Use phone
+  restores your usual launcher until you lock. Skip this trip waits for the next connection.
 - **A drawer like Kvaesitso's.** A page of favorites (yours, topped up with apps you use often),
   your tags as chips, then A to Z with a letter bar.
 - **Search first.** The search bar opens the drawer with the keyboard up; Enter launches the top match.

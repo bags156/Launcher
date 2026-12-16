@@ -115,6 +115,7 @@ import dev.bags156.launcher.data.BlockType
 import dev.bags156.launcher.data.Gesture
 import dev.bags156.launcher.data.Mode
 import dev.bags156.launcher.data.ModeResolver
+import dev.bags156.launcher.data.DRIVE_MODE_ID
 import dev.bags156.launcher.system.Backgrounds
 import dev.bags156.launcher.system.Bluetooth
 import dev.bags156.launcher.system.Media
@@ -137,11 +138,13 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
     val media by Media.now.collectAsState()
     val bt by Bluetooth.connected.collectAsState()
     val dnd by Dnd.since.collectAsState()
+    val drive by app.drive.session.collectAsState()
     val now by rememberNow()
     val battery by rememberBattery()
 
-    val mode = remember(data, now, bt, dnd) { ModeResolver.resolve(data, now, bt, dnd) }
-    val background = data.backgroundOf(mode)
+    val mode = remember(data, now, bt, dnd, drive) { ModeResolver.resolve(data, now, bt, dnd, drive) }
+    val driving = mode.id == DRIVE_MODE_ID
+    val background = if (driving) dev.bags156.launcher.data.Background() else data.backgroundOf(mode)
     val context = LocalContext.current
     // The photo, plus a small frosted copy made once for every glass surface to share.
     val photos by produceState<Pair<ImageBitmap, ImageBitmap>?>(null, background.kind, background.photo) {
@@ -184,8 +187,15 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
                 ui.showAllApps = false
             }
 
-            LaunchedEffect(ui.drawerRequested) { if (ui.drawerRequested > 0) openDrawer() }
+            LaunchedEffect(ui.drawerRequested) { if (!driving && ui.drawerRequested > 0) openDrawer() }
             LaunchedEffect(ui.closeRequested) { if (ui.closeRequested > 0) closeDrawer() }
+            LaunchedEffect(driving) {
+                if (driving) {
+                    closeDrawer()
+                    ui.editing = false
+                    ui.selectedBlock = null
+                }
+            }
             // The drawer is built quietly a moment after start, so the first swipe doesn't pay for it.
             var drawerBuilt by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { delay(1200); drawerBuilt = true }
@@ -219,11 +229,12 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
                             alpha = (1f - p * 1.6f).coerceIn(0f, 1f)
                         }
                 ) {
-                    HomeScreen(env, ui, actions, drawer, distance, onClose = { closeDrawer() })
+                    if (driving) DriveHome(data, apps, now, media, drive, actions)
+                    else HomeScreen(env, ui, actions, drawer, distance, onClose = { closeDrawer() })
                 }
 
                 // Drawer: rises like a sheet under your thumb. Kept built once made, so later opens are instant.
-                if (drawerBuilt || p > 0.001f) {
+                if (!driving && (drawerBuilt || p > 0.001f)) {
                     val openDir = if (data.settings.gestures[Gesture.SWIPE_DOWN]?.kind == ActionKind.DRAWER &&
                         data.settings.gestures[Gesture.SWIPE_UP]?.kind != ActionKind.DRAWER) -1f else 1f
                     Box(
