@@ -12,6 +12,8 @@ adb shell svc power stayon true || true
 adb shell wm dismiss-keyguard || true
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb shell cmd role add-role-holder android.app.role.HOME "$PKG" || true
+# The stock launcher sometimes shows a "not responding" box over the screenshots; it is not needed here.
+adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher > /dev/null 2>&1 || true
 adb shell pm grant "$PKG" android.permission.READ_CONTACTS || true
 adb shell pm grant "$PKG" android.permission.READ_CALENDAR || true
 

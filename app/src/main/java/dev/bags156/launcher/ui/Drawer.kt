@@ -814,7 +814,7 @@ private fun SearchResultsList(
         if (r.apps.isNotEmpty()) {
             val hintEnter = !topUsed
             animated(key = "appsLabel") { ResultLabel("Apps") }
-            animated(key = "apps") {
+            animated(key = "apps") { Column {
                 val cols = data.settings.columns
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     r.apps.chunked(cols).take(3).forEach { row ->
@@ -835,7 +835,7 @@ private fun SearchResultsList(
                 }
                 if (hintEnter) Text("Press Enter to open ${data.labelOf(r.apps.first().key, r.apps.first().label)}",
                     style = Type.tiny.copy(color = accent), modifier = Modifier.padding(top = 10.dp, start = 4.dp))
-            }
+            } }
         }
         r.tags.forEach { (tag, tagged) ->
             animated(key = "tag_$tag") {
