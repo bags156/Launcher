@@ -292,7 +292,7 @@ fun Drawer(
                 contentAlignment = Alignment.Center,
             ) { LineIcon(Glyph.filter, size = 20.dp, color = if (ui.filter != SearchFilter.ALL) accent else Ink.Text, stroke = 1.9f) }
             Box(
-                Modifier.size(44.dp).clip(CircleShape).semantics { contentDescription = "Settings" }.tap(label = "Settings") {
+                Modifier.size(44.dp).clip(CircleShape).semantics { contentDescription = "Launcher settings" }.tap(label = "Launcher settings") {
                     onClose(); ui.page = Page.SETTINGS
                 },
                 contentAlignment = Alignment.Center,

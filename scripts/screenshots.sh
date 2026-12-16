@@ -125,7 +125,7 @@ for n in nodes:
     d = n.get("content-desc") or ""
     if d == "Filter search": seen = True; continue
     if seen and t == "Favorites": break
-    if seen and d and d not in ("Settings", "Clear"):
+    if seen and d and d not in ("Launcher settings", "Clear"):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
         out.append(f"{(x1 + x2) // 2} {y1 + 70}")
 print(";".join(out[:3]))
