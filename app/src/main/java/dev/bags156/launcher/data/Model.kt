@@ -464,9 +464,12 @@ object FrequentRow {
         return kept.filterNotNull()
     }
 
-    /** What to show now: the saved row, minus apps that became pinned or hidden, topped up live. */
-    fun shown(saved: List<String>, ranking: List<String>, skip: Set<String>, installed: Set<String>, size: Int): List<String> {
-        val base = saved.filter { it !in skip && it in installed }.take(size)
+    /** What to show now: the saved row, minus apps since pinned, hidden or uninstalled, topped up live. */
+    fun shown(
+        saved: List<String>, ranking: List<String>, skip: Set<String>, installed: Set<String>, size: Int,
+        hidden: Set<String> = emptySet(),
+    ): List<String> {
+        val base = saved.filter { it !in skip && it !in hidden && it in installed }.take(size)
         return base + ranking.filterNot { it in base }.take(size - base.size)
     }
 }

@@ -374,7 +374,7 @@ private fun AllApps(
             val installed = byKey.keys
             val pinned = data.pinnedOf(mode).toSet()
             val homeRow = if (data.settings.frequentRow)
-                FrequentRow.shown(data.frequent, FrequentRow.ranking(data, pinned, installed), pinned, installed, columns) else emptyList()
+                FrequentRow.shown(data.frequent, FrequentRow.ranking(data, pinned, installed), pinned, installed, columns, data.hidden) else emptyList()
             DrawerFavorites.shown(data, pinned + homeRow, installed, data.favoritesLimit())
         }
     }

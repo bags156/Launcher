@@ -858,7 +858,7 @@ private fun AppRows(env: HomeEnv, ui: UiState, actions: Actions, dragOpen: Modif
         val skip = owner.dock.toSet()
         val installed = env.apps.keys
         val ranking = FrequentRow.ranking(env.data, skip, installed)
-        FrequentRow.shown(env.data.frequent, ranking, skip, installed, cols).mapNotNull { env.apps[it] }
+        FrequentRow.shown(env.data.frequent, ranking, skip, installed, cols, env.data.hidden).mapNotNull { env.apps[it] }
     }
     val editing = env.editing
     val rows = if (editing) env.settings.pinnedRows else (pinned.size + cols - 1) / cols
