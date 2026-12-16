@@ -320,17 +320,18 @@ CLOCK=${SPOTS%%;*}; DATE=${SPOTS##*;}
 if [ -n "$CLOCK" ]; then adb shell input tap $CLOCK; shoot 29-tap-clock 3; adb shell input keyevent KEYCODE_HOME; sleep 2; fi
 if [ -n "$DATE" ]; then adb shell input tap $DATE; shoot 29b-tap-date 3; adb shell input keyevent KEYCODE_HOME; sleep 2; fi
 
-# A double tap set to Do Not Disturb: on (minimal look), then off again.
+# Swipe left set to Do Not Disturb: on (minimal look), then off again. (A swipe, because the
+# emulator's taps arrive too slowly to count as a double tap.)
 adb shell cmd notification allow_dnd "$PKG" || true
-demo --es screen home --es gesture DOUBLE_TAP=DND
+demo --es screen home --es gesture SWIPE_LEFT=DND
 sleep 2
-adb shell input tap $((W / 2)) $((H * 52 / 100)); sleep 0.1; adb shell input tap $((W / 2)) $((H * 52 / 100))
-shoot 28-double-tap-dnd-on 3
-adb shell cmd notification get_dnd > "$OUT/dnd-after-double-tap.txt" 2>&1 || true
-adb shell input tap $((W / 2)) $((H * 52 / 100)); sleep 0.1; adb shell input tap $((W / 2)) $((H * 52 / 100))
-shoot 28b-double-tap-dnd-off 3
-adb shell cmd notification get_dnd > "$OUT/dnd-after-second-double-tap.txt" 2>&1 || true
-demo --es screen home --es gesture DOUBLE_TAP=LOCK
+adb shell input swipe $((W * 80 / 100)) $((H * 52 / 100)) $((W * 20 / 100)) $((H * 52 / 100)) 250
+shoot 28-gesture-dnd-on 3
+adb shell settings get global zen_mode > "$OUT/zen-after-first-swipe.txt" 2>&1 || true
+adb shell input swipe $((W * 80 / 100)) $((H * 52 / 100)) $((W * 20 / 100)) $((H * 52 / 100)) 250
+shoot 28b-gesture-dnd-off 3
+adb shell settings get global zen_mode > "$OUT/zen-after-second-swipe.txt" 2>&1 || true
+demo --es screen home --es gesture SWIPE_LEFT=NONE
 
 # Do Not Disturb: the home screen should morph to the minimal look, and back when it's off.
 demo --es screen home
