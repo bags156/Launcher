@@ -46,7 +46,7 @@ private val glassEdge = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0
 fun DrawScope.drawFrosted(
     b: Backdrop,
     pos: Offset,
-    blendMode: androidx.compose.ui.graphics.BlendMode = androidx.compose.ui.graphics.DrawScope.DefaultBlendMode,
+    blendMode: androidx.compose.ui.graphics.BlendMode = androidx.compose.ui.graphics.BlendMode.SrcOver,
     colorFilter: androidx.compose.ui.graphics.ColorFilter? = null,
 ) {
     val img = b.frosted
