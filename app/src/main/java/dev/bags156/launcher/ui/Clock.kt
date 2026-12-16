@@ -32,6 +32,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.Crossfade
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -153,6 +170,12 @@ fun ClockFace(style: ClockStyle, now: LocalDateTime, scale: Float = 1f, color: a
     fun fixed(v: Float) = with(d) { v.dp.toSp() }
     val shadow = if (LocalOnPhoto.current) photoShadow else null
     when (style) {
+        ClockStyle.GLASS -> BoxWithConstraints {
+            val width = maxWidth * scale
+            Crossfade(targetState = clockText(now, h24, false), animationSpec = tween(450), label = "glass") { text ->
+                GlassClock(text, width, color)
+            }
+        }
         ClockStyle.THIN -> RollingText(
             clockText(now, h24, false),
             TextStyle(fontFamily = Inter, fontWeight = FontWeight.ExtraLight, fontSize = fixed(88f * scale),
@@ -227,12 +250,12 @@ fun dateText(now: LocalDateTime): String =
         now.month.getDisplayName(DateTextStyle.SHORT, Locale.getDefault()) + " " + now.dayOfMonth
 
 @Composable
-fun SmartLine(now: LocalDateTime, smart: Smart?, color: androidx.compose.ui.graphics.Color = Ink.Muted) {
+fun SmartLine(now: LocalDateTime, smart: Smart?, color: androidx.compose.ui.graphics.Color = Ink.Muted, showDate: Boolean = true) {
     val actions = LocalActions.current
     val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val onPhoto = LocalOnPhoto.current
-        Text(dateText(now), style = Type.small.copy(fontSize = 14.sp, color = color).onPhoto(onPhoto))
+        if (showDate) Text(dateText(now), style = Type.small.copy(fontSize = 14.sp, color = color).onPhoto(onPhoto))
         AnimatedContent(
             targetState = smart,
             transitionSpec = { fadeIn(Motion.effects()).togetherWith(fadeOut(Motion.effects())) },
@@ -257,7 +280,7 @@ fun SmartLine(now: LocalDateTime, smart: Smart?, color: androidx.compose.ui.grap
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text("·", style = Type.small.copy(fontSize = 14.sp, color = Ink.Ghost))
+                    if (showDate) Text("·", style = Type.small.copy(fontSize = 14.sp, color = Ink.Ghost))
                     LineIcon(icon, size = 14.dp, color = color)
                     Text(text, style = Type.small.copy(fontSize = 14.sp, color = color).onPhoto(LocalOnPhoto.current), maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(end = 4.dp))
@@ -266,3 +289,77 @@ fun SmartLine(now: LocalDateTime, smart: Smart?, color: androidx.compose.ui.grap
         }
     }
 }
+
+/**
+ * The glass clock: the time in heavy, narrow letters, each one a window of frosted glass cut from
+ * your own photo, lit from above, with a light edge and a soft shadow under it. Without a photo the
+ * letters are solid.
+ */
+@Composable
+fun GlassClock(text: String, width: androidx.compose.ui.unit.Dp, color: androidx.compose.ui.graphics.Color = Ink.Text) {
+    val d = LocalDensity.current
+    val context = LocalContext.current
+    // Sized to the space: "12:47" fills about the width; capped so tablets don't get a billboard.
+    val sizeDp = (width.value / 1.9f).coerceIn(64f, 184f)
+    val fontPx = with(d) { sizeDp.dp.toPx() }
+    val typeface = remember { androidx.core.content.res.ResourcesCompat.getFont(context, dev.bags156.launcher.R.font.display_clock) }
+    // The digits as outlines. In this font they run from 0.673 em above the baseline to 0.014 below,
+    // so with the baseline at 0.673 em the box hugs them exactly.
+    val inkTop = 0.673f * fontPx
+    val inkHeight = (0.673f + 0.016f) * fontPx
+    val outline = remember(text, fontPx, typeface) {
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            this.typeface = typeface
+            textSize = fontPx
+            letterSpacing = -0.012f
+        }
+        val path = android.graphics.Path()
+        paint.getTextPath(text, 0, text.length, 0f, inkTop, path)
+        Triple(path, path.asComposePath(), paint.measureText(text))
+    }
+    val (nativePath, path, textWidth) = outline
+    val backdrop = LocalBackdrop.current
+    var pos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val brighten = remember {
+        androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
+            1.45f, 0f, 0f, 0f, 16f,
+            0f, 1.45f, 0f, 0f, 16f,
+            0f, 0f, 1.45f, 0f, 16f,
+            0f, 0f, 0f, 1f, 0f,
+        )))
+    }
+    val shadowPaint = remember(d) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = android.graphics.Color.argb(128, 0, 0, 0)
+            setShadowLayer(with(d) { 30.dp.toPx() }, 0f, with(d) { 10.dp.toPx() }, android.graphics.Color.argb(115, 0, 0, 0))
+        }
+    }
+    Box(
+        Modifier
+            .size(with(d) { textWidth.toDp() }, with(d) { inkHeight.toDp() })
+            .semantics { contentDescription = text }
+            .onGloballyPositioned { pos = it.positionInWindow() }
+            .drawBehind {
+                // A soft shadow lifts the letters off the photo.
+                drawContext.canvas.nativeCanvas.drawPath(nativePath, shadowPaint)
+                if (backdrop != null) {
+                    // Each letter is a window of frosted photo, brightened and lit from above.
+                    clipPath(path) {
+                        drawFrosted(backdrop, pos, colorFilter = brighten)
+                        drawRect(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f))
+                        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to androidx.compose.ui.graphics.Color.White.copy(alpha = 0.30f),
+                            0.6f to androidx.compose.ui.graphics.Color.Transparent,
+                        ))
+                    }
+                    drawPath(path, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.1.dp.toPx()))
+                } else {
+                    drawPath(path, color)
+                }
+            },
+    )
+}
+
+/** The date under the glass clock, written out: "Tuesday, December 15". */
+fun longDate(now: LocalDateTime): String = now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d"))

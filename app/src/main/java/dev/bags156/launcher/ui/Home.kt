@@ -199,7 +199,8 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
                         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (pair != null) background.dim / 100f else lastDim)))
                         if (p > 0.001f) {
                             Image(shownPair.second, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = p })
-                            Box(Modifier.fillMaxSize().graphicsLayer { alpha = p }.background(Color.Black.copy(alpha = 0.40f)))
+                            // Dark enough that white text reads even over a bright sky.
+                            Box(Modifier.fillMaxSize().graphicsLayer { alpha = p }.background(Color.Black.copy(alpha = 0.52f)))
                         }
                     }
                 }
@@ -706,24 +707,25 @@ private fun Header(env: HomeEnv, ui: UiState) {
             if (editing) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("ARRANGING", style = Type.label.copy(color = Ink.Text2).onPhoto(env.glass))
+                        Text("Arranging", style = Type.label.copy(color = Ink.Text2).onPhoto(env.glass))
                         Text(env.mode.name, style = Type.title.copy(fontSize = 22.sp).onPhoto(env.glass))
                     }
                     PrimaryButton("Done", Modifier.height(40.dp)) { ui.selectedBlock = null; ui.editing = false }
                 }
             } else if (enabledModes > 1 || env.data.manualMode.isNotEmpty()) {
+                // The mode is just its name: quiet until you need it. A dot means you picked it by hand.
                 Row(
                     Modifier
                         .height(36.dp)
-                        .glass(RoundedCornerShape(18.dp), edgeColor = if (env.data.manualMode.isNotEmpty()) accent.dim() else null)
+                        .semantics { contentDescription = "Mode: ${env.mode.name}" }
                         .tap(label = "Modes") { ui.sheet = Sheet.ModeMenu }
-                        .padding(horizontal = 13.dp),
+                        .padding(horizontal = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    LineIcon(Glyph.mode(env.mode.icon), size = 15.dp, color = accent, stroke = 1.8f)
-                    Text(env.mode.name, style = Type.small.copy(color = Ink.Text))
+                    Text(env.mode.name, style = Type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Ink.Text2).onPhoto(env.glass))
                     LineIcon(Glyph.chevronDown, size = 13.dp, color = Ink.Text2, stroke = 2f)
+                    if (env.data.manualMode.isNotEmpty()) Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
                 }
             } else Spacer(Modifier.height(36.dp))
         }
@@ -861,8 +863,8 @@ private fun AppRows(env: HomeEnv, ui: UiState, actions: Actions, dragOpen: Modif
     val editing = env.editing
     val rows = if (editing) env.settings.pinnedRows else (pinned.size + cols - 1) / cols
     if (rows == 0 && frequent.isEmpty()) return
-    val iconSize = if (cols >= 5) 50.dp else 56.dp
-    val labels = env.settings.showLabels
+    val iconSize = if (cols >= 5) 48.dp else 54.dp
+    val labels = env.settings.homeLabels
     val slots = remember { mutableStateMapOf<Int, Rect>() }
     var dragKey by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
@@ -973,7 +975,7 @@ private fun AppRows(env: HomeEnv, ui: UiState, actions: Actions, dragOpen: Modif
         }
         if (frequent.isNotEmpty()) {
             if (editing) Text(
-                "MOST USED · FILLS IN BY ITSELF",
+                "Most used, fills in on its own",
                 style = Type.label.copy(color = Ink.Text2).onPhoto(env.glass),
                 modifier = Modifier.padding(start = 10.dp, top = 4.dp),
             )
@@ -1014,12 +1016,10 @@ private fun MinimalHome(env: HomeEnv, ui: UiState, actions: Actions, connection:
                 Spacer(Modifier.height(36.dp))
                 Text(
                     env.now.format(java.time.format.DateTimeFormatter.ofPattern(if (h24) "H:mm" else "h:mm")),
-                    style = Type.body.copy(fontSize = fixed(92f), lineHeight = fixed(96f), fontWeight = FontWeight.ExtraLight, letterSpacing = fixed(-3f)),
+                    style = androidx.compose.ui.text.TextStyle(fontFamily = Display, fontWeight = FontWeight.Light, color = Ink.Text,
+                        fontSize = fixed(104f), lineHeight = fixed(104f), letterSpacing = fixed(-3f)),
                 )
-                Text(
-                    env.now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d")),
-                    style = Type.body.copy(fontSize = 16.sp, color = Ink.Muted),
-                )
+                Text(longDate(env.now), style = Type.dateline.copy(fontWeight = FontWeight.Light, color = Ink.Muted))
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     LineIcon(Glyph.quiet, size = 14.dp, color = Ink.Faint, stroke = 1.8f)
@@ -1055,7 +1055,8 @@ private fun MinimalApp(app: dev.bags156.launcher.data.AppEntry, env: HomeEnv, in
     }
     Text(
         label,
-        style = Type.body.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Light),
+        style = androidx.compose.ui.text.TextStyle(fontFamily = Display, fontWeight = FontWeight.Light, color = Ink.Text,
+            fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-0.4).sp),
         maxLines = 1,
         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         modifier = Modifier

@@ -12,6 +12,8 @@ adb shell svc power stayon true || true
 adb shell wm dismiss-keyguard || true
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb shell cmd role add-role-holder android.app.role.HOME "$PKG" || true
+# The stock launcher sometimes shows a "not responding" box over the screenshots; it is not needed here.
+adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher > /dev/null 2>&1 || true
 adb shell pm grant "$PKG" android.permission.READ_CONTACTS || true
 adb shell pm grant "$PKG" android.permission.READ_CALENDAR || true
 
@@ -116,14 +118,14 @@ try:
     nodes = list(ET.parse("ui.xml").iter("node"))
 except ET.ParseError:
     nodes = []
-# Favorites come right after the FAVORITES label, before the first letter header.
+# Favorites sit in the card between the search bar's buttons and the Favorites chip.
 seen, out = False, []
 for n in nodes:
     t = n.get("text") or ""
-    if t == "FAVORITES": seen = True; continue
-    if seen and re.fullmatch(r"[A-Z#]", t): break
     d = n.get("content-desc") or ""
-    if seen and d and d != "Edit favorites":
+    if d == "Filter search": seen = True; continue
+    if seen and t == "Favorites": break
+    if seen and d and d not in ("Launcher settings", "Clear"):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
         out.append(f"{(x1 + x2) // 2} {y1 + 70}")
 print(";".join(out[:3]))

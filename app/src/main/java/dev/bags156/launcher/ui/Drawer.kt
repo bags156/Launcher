@@ -85,6 +85,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.layout.boundsInWindow
 import dev.bags156.launcher.data.FrequentRow
 import dev.bags156.launcher.data.DrawerFavorites
 import androidx.compose.runtime.rememberUpdatedState
@@ -228,20 +231,12 @@ fun Drawer(
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
-    ) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (ui.query.isNotEmpty()) SearchResultsList(results, data, apps, dots, ui, actions, closeConnection)
-            else AllApps(visible, data, mode, dots, allowed != null, ui, actions, closeConnection) { progress.value }
-        }
-        if (ui.query.isNotEmpty()) {
+    val searchTop = data.settings.drawerSearchTop
+    var filtersOpen by remember { mutableStateOf(false) }
+    val filters: @Composable () -> Unit = {
+        if (ui.query.isNotEmpty() || filtersOpen) {
             Row(
-                Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                Modifier.padding(vertical = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 SearchFilter.entries.forEach { f ->
@@ -249,25 +244,26 @@ fun Drawer(
                 }
             }
         }
-        // Search field, at the bottom where your thumb is.
+    }
+    val searchBar: @Composable () -> Unit = {
         Row(
             Modifier
-                .padding(horizontal = 16.dp)
-                .padding(top = 10.dp, bottom = 12.dp)
+                .padding(horizontal = 12.dp)
+                .padding(top = if (searchTop) 8.dp else 10.dp, bottom = if (searchTop) 4.dp else 12.dp)
                 .fillMaxWidth()
-                .height(56.dp)
-                .glass(RoundedCornerShape(28.dp), weight = 1.3f)
-                .padding(start = 18.dp, end = 6.dp),
+                .height(58.dp)
+                .glass(RoundedCornerShape(29.dp), weight = 1.6f)
+                .padding(start = 20.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LineIcon(Glyph.search, size = 20.dp, color = Ink.Muted, stroke = 1.8f)
+            LineIcon(Glyph.search, size = 22.dp, color = Ink.Text, stroke = 1.9f)
             Box(Modifier.weight(1f)) {
                 BasicTextField(
                     value = ui.query,
                     onValueChange = { ui.query = it; if (it.isEmpty()) ui.filter = SearchFilter.ALL },
                     singleLine = true,
-                    textStyle = Type.body.copy(fontSize = 17.sp),
+                    textStyle = Type.body.copy(fontSize = 18.sp),
                     cursorBrush = SolidColor(accent),
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.None,
@@ -278,25 +274,45 @@ fun Drawer(
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
                 if (ui.query.isEmpty()) Text(
-                    if (allowed != null) "Search ${mode.name.lowercase()} apps" else "Search apps, people, settings…",
-                    style = Type.body.copy(fontSize = 17.sp, color = if (LocalOnPhoto.current) Ink.Muted else Ink.Ghost),
+                    if (allowed != null) "Search ${mode.name.lowercase()} apps" else "Search",
+                    style = Type.body.copy(fontSize = 18.sp, color = if (LocalOnPhoto.current) Ink.Text2 else Ink.Muted),
                 )
             }
             if (ui.query.isNotEmpty()) {
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).tap(label = "Clear") { ui.query = ""; ui.filter = SearchFilter.ALL },
+                    Modifier.size(44.dp).clip(CircleShape).semantics { contentDescription = "Clear" }.tap(label = "Clear") { ui.query = ""; ui.filter = SearchFilter.ALL },
                     contentAlignment = Alignment.Center,
                 ) { LineIcon(Glyph.close, size = 16.dp, color = Ink.Muted, stroke = 2f) }
-            } else {
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).tap(label = "Settings") {
-                        onClose(); ui.page = Page.SETTINGS
-                    },
-                    contentAlignment = Alignment.Center,
-                ) { LineIcon(Glyph.sliders, size = 18.dp, color = Ink.Muted) }
             }
+            Box(
+                Modifier.size(44.dp).clip(CircleShape)
+                    .background(if (filtersOpen || ui.filter != SearchFilter.ALL) accent.copy(alpha = 0.18f) else Color.Transparent)
+                    .semantics { contentDescription = "Filter search" }
+                    .tap(label = "Filter search") { Haptics.tick(view); filtersOpen = !filtersOpen },
+                contentAlignment = Alignment.Center,
+            ) { LineIcon(Glyph.filter, size = 20.dp, color = if (ui.filter != SearchFilter.ALL) accent else Ink.Text, stroke = 1.9f) }
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).semantics { contentDescription = "Launcher settings" }.tap(label = "Launcher settings") {
+                    onClose(); ui.page = Page.SETTINGS
+                },
+                contentAlignment = Alignment.Center,
+            ) { LineIcon(Glyph.more, size = 20.dp, color = Ink.Text, stroke = 2.4f) }
         }
+    }
 
+    Column(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+    ) {
+        if (searchTop) { searchBar(); filters() }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (ui.query.isNotEmpty()) SearchResultsList(results, data, apps, dots, ui, actions, closeConnection)
+            else AllApps(visible, data, mode, dots, allowed != null, ui, actions, closeConnection) { progress.value }
+        }
+        if (!searchTop) { filters(); searchBar() }
     }
 }
 
@@ -340,11 +356,13 @@ private fun AllApps(
         }
         out
     }
-    // Index of each section header in the grid, for the letter scrubber.
-    val headerIndex = remember(sections) {
+    // A to Z as an index (one app per line, the letter in the margin) or as a grid with letter rows.
+    val asList = data.settings.drawerList && !mode.minimal
+    // Index of each section's first item in the grid, for the letter scrubber.
+    val headerIndex = remember(sections, asList) {
         var i = 0
         val map = LinkedHashMap<String, Int>()
-        sections.forEach { s -> map[s.key] = i; i += 1 + s.apps.size }
+        sections.forEach { s -> map[s.key] = i; i += (if (asList) 0 else 1) + s.apps.size }
         map
     }
     // The minimal look lists names only, one per line.
@@ -377,8 +395,8 @@ private fun AllApps(
         LazyVerticalGrid(
             columns = GridCells.Fixed(if (textOnly) 1 else columns),
             state = grid,
-            contentPadding = PaddingValues(start = if (textOnly) 20.dp else 12.dp, end = 34.dp, top = 14.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(if (textOnly) 2.dp else 18.dp),
+            contentPadding = PaddingValues(start = if (textOnly) 20.dp else 12.dp, end = if (textOnly) 34.dp else 12.dp, top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (textOnly || asList) 0.dp else 18.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(connection)
@@ -399,57 +417,82 @@ private fun AllApps(
                     }
                 }
             }
-            // Your tags, as chips: one tap shows just that tag's apps.
-            if (tags.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "tags") {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // The card: your favorites (or a tag's apps) five across, with the tags and the edit button
+            // along its bottom edge, as in Kvaesitso.
+            if (!textOnly && !focusOn) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "card") {
+                    val shown = if (tag != null) tagged else favorites.mapNotNull { byKey[it] }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
+                            .glass(RoundedCornerShape(30.dp), weight = 1.6f)
+                            .padding(start = 6.dp, end = 6.dp, top = 20.dp, bottom = 12.dp),
                     ) {
-                        tags.forEach { t ->
-                            Chip(t, selected = t == tag, icon = Glyph.tag) {
-                                Haptics.tick(view)
-                                ui.drawerTag = if (t == tag) null else t
-                                scope.launch { grid.scrollToItem(0) }
+                        if (shown.isEmpty()) {
+                            Text(
+                                if (tag != null) "No apps with this tag yet. Long-press an app, then Tags." else "Long-press an app and choose Add to drawer favorites, or tap the pencil.",
+                                style = Type.small.copy(color = Ink.Text2),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                        shown.chunked(columns).forEach { row ->
+                            Row(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
+                                row.forEach { app ->
+                                    if (tag == null) {
+                                        FavoriteCell(app, data, dots, ui, actions, progress, drag, favoriteKeys, Modifier.weight(1f)) { moved, target ->
+                                            Haptics.confirm(view)
+                                            actions.store.update { d -> d.copy(drawerFavorites = DrawerFavorites.move(favoriteKeys, d.drawerFavorites, moved, target)) }
+                                        }
+                                    } else {
+                                        DrawerIcon(app, data, dots, ui, actions, progress, Modifier.weight(1f))
+                                    }
+                                }
+                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                             }
+                        }
+                        Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Chip("Favorites", selected = tag == null, icon = Glyph.star) {
+                                    Haptics.tick(view); ui.drawerTag = null
+                                }
+                                tags.forEach { t ->
+                                    Chip(t, selected = t == tag, icon = Glyph.tag) {
+                                        Haptics.tick(view); ui.drawerTag = if (t == tag) null else t
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .semantics { contentDescription = "Edit favorites" }
+                                    .tap(label = "Edit favorites") { ui.sheet = Sheet.PickApps(PickPurpose.DrawerFavorites) },
+                                contentAlignment = Alignment.Center,
+                            ) { LineIcon(Glyph.pencil, size = 20.dp, color = Ink.Text, stroke = 1.9f) }
                         }
                     }
                 }
             }
-            if (tag != null) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "tagLabel") {
-                    Text(tag.uppercase(), style = Type.label.copy(color = if (onPhoto) Ink.Muted else Ink.Ghost),
-                        modifier = Modifier.padding(start = 10.dp, top = 6.dp))
+            if (!textOnly && !focusOn) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "allLabel") {
+                    Text("All apps", style = Type.label.copy(color = if (onPhoto) Ink.Text2 else Ink.Faint),
+                        modifier = Modifier.padding(start = 10.dp, top = 8.dp, bottom = 4.dp))
                 }
-                tagged.forEach { app ->
-                    item(key = "t_" + app.key) { DrawerIcon(app, data, dots, ui, actions, progress, Modifier.animateItem()) }
-                }
-                if (tagged.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "tagEmpty") {
-                    Text("No apps with this tag yet. Long-press an app › Tags.", style = Type.small, modifier = Modifier.padding(start = 10.dp))
-                }
-            } else {
-                if (favorites.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "favLabel") {
-                        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("FAVORITES", style = Type.label.copy(color = if (onPhoto) Ink.Text2 else Ink.Faint), modifier = Modifier.weight(1f))
-                            Text("Edit", style = Type.small.copy(color = accent, fontWeight = FontWeight.Medium),
-                                modifier = Modifier.semantics { contentDescription = "Edit favorites" }
-                                    .tap(label = "Edit favorites") { ui.sheet = Sheet.PickApps(PickPurpose.DrawerFavorites) })
+            }
+            run {
+                if (asList) sections.forEach { section ->
+                    section.apps.forEachIndexed { i, app ->
+                        item(span = { GridItemSpan(maxLineSpan) }, key = app.key) {
+                            IndexRow(app, if (i == 0) section.label else null, data, dots, ui, actions, progress, Modifier.animateItem())
                         }
                     }
-                    favorites.forEachIndexed { i, key ->
-                        val app = byKey[key] ?: return@forEachIndexed
-                        item(key = "fav_" + key) {
-                            FavoriteCell(app, data, dots, ui, actions, progress, drag, favoriteKeys, Modifier.animateItem()) { moved, target ->
-                                Haptics.confirm(view)
-                                actions.store.update { d ->
-                                    d.copy(drawerFavorites = DrawerFavorites.move(favoriteKeys, d.drawerFavorites, moved, target))
-                                }
-                            }
-                        }
-                    }
-                }
-                sections.forEach { section ->
+                } else sections.forEach { section ->
                     item(span = { GridItemSpan(maxLineSpan) }, key = "h_" + section.key) {
                         Text(section.label, style = Type.label.copy(color = if (onPhoto) Ink.Muted else Ink.Ghost),
                             modifier = Modifier.padding(start = 10.dp, top = 6.dp))
@@ -466,11 +509,13 @@ private fun AllApps(
 
         // Letter scrubber on the right edge, with a tick under your thumb at each letter.
         val letters = sections.map { it.key }.filter { it.length == 1 }
-        if (letters.size > 4 && tag == null) {
+        // Items above A to Z: the focus note, or the favorites card and the "All apps" label.
+        val offset = (if (focusOn) 1 else 0) + (if (!textOnly && !focusOn) 2 else 0)
+        // The letters show once A to Z is on screen, so they never sit on top of the favorites card.
+        val inAtoZ by remember(offset) { derivedStateOf { grid.firstVisibleItemIndex >= offset - 1 && grid.firstVisibleItemIndex > 0 || offset == 0 } }
+        if (letters.size > 4 && inAtoZ) {
             var current by remember { mutableStateOf("") }
             var height by remember { mutableIntStateOf(1) }
-            // Items above A to Z: the focus note, the tag chips, and the favorites with their label.
-            val offset = (if (focusOn) 1 else 0) + (if (tags.isNotEmpty()) 1 else 0) + (if (favorites.isNotEmpty()) 1 + favorites.size else 0)
             fun jump(y: Float) {
                 val i = ((y / height) * letters.size).toInt().coerceIn(0, letters.size - 1)
                 val letter = letters[i]
@@ -669,6 +714,59 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.awa
     return result == null
 }
 
+/**
+ * One line of the A to Z index: the letter in the margin on the first app of each letter, then the
+ * icon and the name. Tap opens, long-press for the menu.
+ */
+@Composable
+private fun IndexRow(
+    app: AppEntry,
+    letter: String?,
+    data: LauncherData,
+    dots: Set<String>,
+    ui: UiState,
+    actions: Actions,
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val label = data.labelOf(app.key, app.label)
+    val onPhoto = LocalOnPhoto.current
+    val accent = LocalAccent.current
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = (progress() * 1.6f - 0.4f).coerceIn(0f, 1f) }
+            .padding(top = if (letter != null) 10.dp else 0.dp)
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .clip(RoundedCornerShape(16.dp))
+            .semantics { contentDescription = label }
+            .tap(onLongClick = { ui.sheet = Sheet.AppMenu(app.key) }, label = label) { actions.launch(app, bounds) }
+            .padding(top = 7.dp, bottom = 7.dp, end = 26.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(44.dp), contentAlignment = Alignment.CenterStart) {
+            if (letter != null) Text(
+                letter,
+                style = TextStyle(fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = if (onPhoto) Ink.Text2 else Ink.Muted)
+                    .onPhoto(onPhoto),
+                modifier = Modifier.padding(start = 6.dp),
+            )
+        }
+        Box {
+            AppIcon(app, label, 42.dp, data.settings.iconStyle, showLabel = false, dot = false, onLongClick = { ui.sheet = Sheet.AppMenu(app.key) }) { b ->
+                actions.launch(app, b)
+            }
+        }
+        Spacer(Modifier.width(16.dp))
+        Text(label, style = Type.body.copy(fontSize = 16.sp, color = Ink.Text).onPhoto(onPhoto), maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (data.settings.notificationDots && app.pkg in dots) {
+            Box(Modifier.padding(end = 8.dp).size(8.dp).clip(CircleShape).background(accent))
+        }
+    }
+}
+
 /** One app in the minimal drawer: its name, nothing else. */
 @Composable
 private fun DrawerName(app: AppEntry, data: LauncherData, ui: UiState, actions: Actions, progress: () -> Float, modifier: Modifier = Modifier) {
@@ -707,7 +805,7 @@ private fun SearchResultsList(
     LazyColumn(
         state = list,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
+        verticalArrangement = Arrangement.spacedBy(10.dp, if (data.settings.drawerSearchTop) Alignment.Top else Alignment.Bottom),
         modifier = Modifier.fillMaxSize().nestedScroll(connection),
     ) {
         r.calc?.let { c ->
@@ -751,7 +849,7 @@ private fun SearchResultsList(
         if (r.apps.isNotEmpty()) {
             val hintEnter = !topUsed
             animated(key = "appsLabel") { ResultLabel("Apps") }
-            animated(key = "apps") {
+            animated(key = "apps") { Column {
                 val cols = data.settings.columns
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     r.apps.chunked(cols).take(3).forEach { row ->
@@ -772,7 +870,7 @@ private fun SearchResultsList(
                 }
                 if (hintEnter) Text("Press Enter to open ${data.labelOf(r.apps.first().key, r.apps.first().label)}",
                     style = Type.tiny.copy(color = accent), modifier = Modifier.padding(top = 10.dp, start = 4.dp))
-            }
+            } }
         }
         r.tags.forEach { (tag, tagged) ->
             animated(key = "tag_$tag") {
@@ -849,7 +947,10 @@ private fun actionText(a: QuickAction): Pair<String, String> = when (a) {
 
 @Composable
 private fun ResultLabel(text: String) {
-    Text(text.uppercase(), style = Type.label, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
+    // Readable over bright photos too: lighter text with the photo shadow.
+    val onPhoto = LocalOnPhoto.current
+    Text(text, style = Type.label.copy(color = if (onPhoto) Ink.Text2 else Ink.Faint).onPhoto(onPhoto),
+        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
 }
 
 @Composable

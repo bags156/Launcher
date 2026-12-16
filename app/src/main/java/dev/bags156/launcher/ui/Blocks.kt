@@ -69,6 +69,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import dev.bags156.launcher.data.AppEntry
 import dev.bags156.launcher.data.AppsDisplay
 import dev.bags156.launcher.data.Block
+import dev.bags156.launcher.data.ClockStyle
 import dev.bags156.launcher.data.BlockSize
 import dev.bags156.launcher.data.BlockType
 import dev.bags156.launcher.data.LauncherData
@@ -187,7 +188,15 @@ private fun ClockBlock(block: Block, env: HomeEnv) {
             Spacer(Modifier.height(2.dp))
         }
         ClockFace(env.settings.clockStyle, env.now)
-        if (block.showSmartLine) {
+        if (env.settings.clockStyle == ClockStyle.GLASS) {
+            // The glass clock gets the date written out under it, in the same voice.
+            Spacer(Modifier.height(10.dp))
+            Text(longDate(env.now), style = Type.dateline.onPhoto(env.glass), modifier = Modifier.padding(start = 2.dp))
+            if (block.showSmartLine) {
+                Spacer(Modifier.height(4.dp))
+                SmartLine(env.now, env.smart, if (env.glass) Ink.Text2 else Ink.Muted, showDate = false)
+            }
+        } else if (block.showSmartLine) {
             Spacer(Modifier.height(8.dp))
             SmartLine(env.now, env.smart, if (env.glass) Ink.Text2 else Ink.Muted)
         }
@@ -280,7 +289,7 @@ private fun NoteBlock(block: Block, env: HomeEnv, actions: Actions) {
     val accent = LocalAccent.current
     Card(glass = env.glass, modifier = Modifier.fillMaxWidth().animateContentSize(Motion.spatial())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(block.title.ifBlank { "Note" }.uppercase(), style = Type.label, modifier = Modifier.weight(1f))
+            Text(block.title.ifBlank { "Note" }, style = Type.label.copy(color = Ink.Text2), modifier = Modifier.weight(1f))
             Box(
                 Modifier.size(32.dp).clip(CircleShape).tap(label = if (editing) "Done" else "Edit note") {
                     if (editing) actions.store.updateBlock(env.mode.id, block.id) { it.copy(text = text) }

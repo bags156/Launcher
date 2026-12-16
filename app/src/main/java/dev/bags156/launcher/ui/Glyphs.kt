@@ -27,6 +27,10 @@ object Glyph {
     const val plus = "M12 5v14M5 12h14"
     const val minus = "M5 12h14"
     const val pencil = "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"
+    /** A funnel, for search filters. */
+    const val filter = "M4 5h16l-6 7.5V19l-4-2v-4.5z"
+    /** Three dots stacked: more options. */
+    const val more = "M12 5.5v.01M12 12v.01M12 18.5v.01"
     const val check = "M5 12.5l4.5 4.5L19 7.5"
     const val chevronRight = "M9 6l6 6-6 6"
     const val chevronDown = "M6 9l6 6 6-6"

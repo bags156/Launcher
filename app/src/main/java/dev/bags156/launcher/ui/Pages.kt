@@ -183,7 +183,7 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
         Spacer(Modifier.height(22.dp))
         SectionLabel("Clock")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(ClockStyle.THIN to "Thin", ClockStyle.MONO to "Mono", ClockStyle.WORDS to "Words", ClockStyle.STACKED to "Stacked").forEach { (style, label) ->
+            listOf(ClockStyle.GLASS to "Glass", ClockStyle.THIN to "Thin", ClockStyle.MONO to "Mono", ClockStyle.WORDS to "Words", ClockStyle.STACKED to "Stacked").forEach { (style, label) ->
                 val selected = s.clockStyle == style
                 val border by animateColorAsState(if (selected) accent else Ink.Line, Motion.effects(), label = "clockBorder")
                 Column(
@@ -193,6 +193,7 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
                     verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                 ) {
                     val sample = when (style) {
+                        ClockStyle.GLASS -> Type.body.copy(fontFamily = ClockFont, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp)
                         ClockStyle.THIN -> Type.body.copy(fontWeight = FontWeight.ExtraLight, fontSize = 24.sp)
                         ClockStyle.MONO -> Type.body.copy(fontFamily = Mono, fontWeight = FontWeight.Light, fontSize = 19.sp)
                         ClockStyle.WORDS -> Type.body.copy(fontWeight = FontWeight.Light, fontSize = 17.sp)
@@ -200,6 +201,7 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
                     }
                     Text(
                         when (style) {
+                            ClockStyle.GLASS -> "8:24"
                             ClockStyle.THIN -> "8:24"
                             ClockStyle.MONO -> "08:24"
                             ClockStyle.WORDS -> "eight"
@@ -263,6 +265,9 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
                 StepButton(Glyph.plus, "More rows") { actions.store.updateSettings { it.copy(pinnedRows = (it.pinnedRows + 1).coerceAtMost(3)) } }
             }
         }
+        SettingRow("Names under home apps", null) {
+            Toggle(s.homeLabels, { v -> actions.store.updateSettings { it.copy(homeLabels = v) } }, "Names under home apps")
+        }
         SettingRow("Most-used row", "Your top apps under the pinned ones. Changes only while the screen is off.") {
             Toggle(s.frequentRow, { v -> actions.store.updateSettings { it.copy(frequentRow = v) } }, "Most-used row")
         }
@@ -284,6 +289,12 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
 
         Spacer(Modifier.height(22.dp))
         SectionLabel("Apps")
+        SettingRow("Search bar at the top", "Off: at the bottom of the drawer, under your thumb") {
+            Toggle(s.drawerSearchTop, { v -> actions.store.updateSettings { it.copy(drawerSearchTop = v) } }, "Search bar at the top")
+        }
+        SettingRow("A to Z as a list", "One app per line with letters in the margin. Off: a grid.") {
+            Toggle(s.drawerList, { v -> actions.store.updateSettings { it.copy(drawerList = v) } }, "A to Z as a list")
+        }
         SettingRow("Columns", "${s.columns} across, on home and in the drawer") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StepButton(Glyph.minus, "Fewer columns") { actions.store.updateSettings { it.copy(columns = (it.columns - 1).coerceAtLeast(3)) } }
@@ -865,7 +876,7 @@ private fun Onboarding(data: LauncherData, ui: UiState, actions: Actions) {
                                 }
                             }
                             Spacer(Modifier.height(22.dp))
-                            Text("ACCENT", style = Type.label)
+                            Text("Accent", style = Type.label)
                             Spacer(Modifier.height(12.dp))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 ACCENTS.forEach { (label, value) ->
