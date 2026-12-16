@@ -55,7 +55,9 @@ class DriveConnection(context: Context, store: Store, scope: CoroutineScope) {
             }.distinctUntilChanged().collectLatest { reading ->
                 if (!reading.known) return@collectLatest
                 // Ignore brief wireless dropouts, which otherwise clear Skip this trip.
-                if (reading.link == null) delay(DISCONNECT_GRACE_MS)
+                if (reading.link == null ||
+                    (_session.value.link == DriveLink.ANDROID_AUTO && reading.link != DriveLink.ANDROID_AUTO)
+                ) delay(DISCONNECT_GRACE_MS)
                 val previous = _session.value
                 update(previous.withLink(reading.link))
                 if (previous.link != null && reading.link == null && store.data.manualMode == DRIVE_MODE_ID) {

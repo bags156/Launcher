@@ -43,4 +43,11 @@ class DriveTest {
         assertEquals("everyday", ModeResolver.resolve(bluetoothOnly, now, emptySet(), drive = projected).id)
         assertEquals(DRIVE_MODE_ID, ModeResolver.resolve(bluetoothOnly, now, setOf("car")).id)
     }
+
+    @Test fun androidAutoReconnectResumesDriveEvenIfCarBluetoothStayedConnected() {
+        val skipped = projected.pauseFor(DrivePause.UNTIL_RECONNECT)
+        val bluetooth = skipped.withLink(DriveLink.BLUETOOTH)
+        assertEquals(DrivePause.UNTIL_RECONNECT, bluetooth.pause)
+        assertEquals(DrivePause.NONE, bluetooth.withLink(DriveLink.ANDROID_AUTO).pause)
+    }
 }

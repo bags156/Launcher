@@ -140,7 +140,7 @@ wait_for_drive() {
   for attempt in 1 2 3 4 5; do
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
     adb shell cat /sdcard/ui.xml > ui.xml
-    if grep -q '<hierarchy' ui.xml; then
+    if grep -q 'package="dev.bags156.launcher"' ui.xml; then
       actual=off
       if grep -q 'text="Android Auto connected"' ui.xml; then actual=on; fi
       if [ "$actual" = "$expected" ]; then return 0; fi

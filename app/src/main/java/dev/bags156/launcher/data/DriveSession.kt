@@ -9,7 +9,11 @@ enum class DrivePause { NONE, UNTIL_LOCK, UNTIL_RECONNECT }
 data class DriveSession(val link: DriveLink? = null, val pause: DrivePause = DrivePause.NONE) {
     val paused: Boolean get() = pause != DrivePause.NONE
 
-    fun withLink(link: DriveLink?): DriveSession = if (link == null) DriveSession() else copy(link = link)
+    fun withLink(link: DriveLink?): DriveSession = when {
+        link == null -> DriveSession()
+        this.link == DriveLink.BLUETOOTH && link == DriveLink.ANDROID_AUTO -> DriveSession(link)
+        else -> copy(link = link)
+    }
 
     fun pauseFor(pause: DrivePause): DriveSession = if (link == null) this else copy(pause = pause)
 
