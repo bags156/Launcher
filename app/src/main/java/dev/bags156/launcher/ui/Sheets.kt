@@ -466,26 +466,27 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
             val idx = chosen.indexOf(app.key)
             val accent = LocalAccent.current
             val bg by animateColorAsState(if (idx >= 0) accent.copy(alpha = 0.12f) else Color.Transparent, Motion.effects(), label = "pick")
+            val select: () -> Unit = {
+                when (purpose) {
+                    is PickPurpose.GestureApp -> {
+                        actions.store.updateSettings { s -> s.copy(gestures = s.gestures + (purpose.gesture to GestureAction(ActionKind.APP, app.key))) }
+                        ui.sheet = null
+                    }
+                    is PickPurpose.DriveApp -> {
+                        actions.store.updateSettings { it.copy(driveApps = it.driveApps + (purpose.tile to app.key)) }
+                        ui.sheet = null
+                    }
+                    else -> if (idx >= 0) chosen.remove(app.key) else chosen.add(app.key)
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg)
-                    .tap {
-                        when (purpose) {
-                            is PickPurpose.GestureApp -> {
-                                actions.store.updateSettings { s -> s.copy(gestures = s.gestures + (purpose.gesture to GestureAction(ActionKind.APP, app.key))) }
-                                ui.sheet = null
-                            }
-                            is PickPurpose.DriveApp -> {
-                                actions.store.updateSettings { it.copy(driveApps = it.driveApps + (purpose.tile to app.key)) }
-                                ui.sheet = null
-                            }
-                            else -> if (idx >= 0) chosen.remove(app.key) else chosen.add(app.key)
-                        }
-                    }
+                    .tap(onClick = select)
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                AppIcon(app, data.labelOf(app.key, app.label), 38.dp, data.settings.iconStyle, showLabel = false) { _ -> }
+                AppIcon(app, data.labelOf(app.key, app.label), 38.dp, data.settings.iconStyle, showLabel = false) { select() }
                 Text(data.labelOf(app.key, app.label), style = Type.body, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!single) Box(
                     Modifier.size(24.dp).clip(CircleShape).background(if (idx >= 0) accent else Color.Transparent)
