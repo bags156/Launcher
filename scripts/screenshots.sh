@@ -284,6 +284,28 @@ shoot 23-mode-menu 3
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout.txt" 2>&1 || true
 
+# Sideways across the app rows: next mode, then back to automatic.
+demo --es screen home
+sleep 2
+adb shell input swipe $((W * 85 / 100)) $((H * 80 / 100)) $((W * 15 / 100)) $((H * 80 / 100)) 300
+shoot 27-rows-swipe-left 2
+adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout-after-rows-left.txt" 2>&1 || true
+adb shell input swipe $((W * 15 / 100)) $((H * 80 / 100)) $((W * 85 / 100)) $((H * 80 / 100)) 300
+shoot 27b-rows-swipe-right 2
+adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout-after-rows-right.txt" 2>&1 || true
+
+# A double tap set to Do Not Disturb: on (minimal look), then off again.
+adb shell cmd notification allow_dnd "$PKG" || true
+demo --es screen home --es gesture DOUBLE_TAP=DND
+sleep 2
+adb shell input tap $((W / 2)) $((H * 52 / 100)); sleep 0.1; adb shell input tap $((W / 2)) $((H * 52 / 100))
+shoot 28-double-tap-dnd-on 3
+adb shell cmd notification get_dnd > "$OUT/dnd-after-double-tap.txt" 2>&1 || true
+adb shell input tap $((W / 2)) $((H * 52 / 100)); sleep 0.1; adb shell input tap $((W / 2)) $((H * 52 / 100))
+shoot 28b-double-tap-dnd-off 3
+adb shell cmd notification get_dnd > "$OUT/dnd-after-second-double-tap.txt" 2>&1 || true
+demo --es screen home --es gesture DOUBLE_TAP=LOCK
+
 # Do Not Disturb: the home screen should morph to the minimal look, and back when it's off.
 demo --es screen home
 sleep 2

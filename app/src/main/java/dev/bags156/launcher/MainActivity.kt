@@ -335,6 +335,14 @@ object Demo {
                 )
             }
         }
+        // A gesture set for a test, as NAME=KIND.
+        intent.getStringExtra("gesture")?.split("=")?.takeIf { it.size == 2 }?.let { (g, k) ->
+            runCatching {
+                val gesture = dev.bags156.launcher.data.Gesture.valueOf(g)
+                val kind = dev.bags156.launcher.data.ActionKind.valueOf(k)
+                app.store.updateSettings { st -> st.copy(gestures = st.gestures + (gesture to dev.bags156.launcher.data.GestureAction(kind))) }
+            }
+        }
         when (intent.getStringExtra("screen")) {
             "look" -> ui.page = Page.LOOK
             "modes" -> ui.page = Page.MODES

@@ -137,6 +137,34 @@ class DataTest {
         assertEquals(1, again.modes.count { it.trigger == TriggerKind.DND })
     }
 
+    @Test fun swipingOnTheAppRowsStepsThroughEnabledModes() {
+        val modes = listOf(
+            Mode(id = "everyday", name = "Everyday"),
+            Mode(id = "work", name = "Work", trigger = TriggerKind.TIME, startMin = 9 * 60, endMin = 17 * 60, days = 0b0011111),
+            Mode(id = "off", name = "Off", enabled = false),
+            Mode(id = "study", name = "Study"),
+        )
+        val data = LauncherData(modes = modes)
+        val tuesdayNoon = LocalDateTime.of(2026, 12, 15, 12, 0)
+        val evening = LocalDateTime.of(2026, 12, 15, 20, 0)
+        // At noon Work shows by schedule: next is Study (Off is skipped), previous is Everyday.
+        assertEquals("study", ModeResolver.step(data, tuesdayNoon, emptySet(), 0L, 1))
+        assertEquals("everyday", ModeResolver.step(data, tuesdayNoon, emptySet(), 0L, -1))
+        // Stepping onto the mode that would show anyway hands control back ("" = automatic).
+        assertEquals("", ModeResolver.step(data.copy(manualMode = "study"), tuesdayNoon, emptySet(), 0L, -1))
+        // It wraps around: from Study forward is Everyday, which is automatic in the evening.
+        assertEquals("", ModeResolver.step(data.copy(manualMode = "study"), evening, emptySet(), 0L, 1))
+    }
+
+    @Test fun olderFilesGetTheNewGestureDefaults() {
+        val json = LauncherData().toJson()
+        json.getJSONObject("settings").put("gestures", JSONObject().put("SWIPE_UP", JSONObject().put("kind", "NOTIFICATIONS")))
+        val back = launcherDataFromJson(JSONObject(json.toString())).settings.gestures
+        assertEquals(ActionKind.NOTIFICATIONS, back[Gesture.SWIPE_UP]?.kind)
+        assertEquals(ActionKind.MODE_NEXT, back[Gesture.ROWS_LEFT]?.kind)
+        assertEquals(ActionKind.MODE_PREV, back[Gesture.ROWS_RIGHT]?.kind)
+    }
+
     @Test fun doNotDisturbWinsUnlessAModeWasPickedAfterIt() {
         val data = LauncherData(modes = defaultModes())
         val evening = LocalDateTime.of(2026, 12, 14, 21, 0)

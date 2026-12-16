@@ -559,19 +559,43 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
 private fun GesturesPage(data: LauncherData, apps: List<AppEntry>, ui: UiState, back: () -> Unit) {
     val context = LocalContext.current
     PageScaffold("Gestures", back, "On an empty part of the home screen.") {
-        Gesture.entries.forEach { g ->
+        @Composable
+        fun row(g: Gesture) {
             val icon = when (g) {
                 Gesture.SWIPE_UP -> Glyph.chevronUp
                 Gesture.SWIPE_DOWN -> Glyph.chevronDown
                 Gesture.DOUBLE_TAP -> Glyph.hand
-                Gesture.SWIPE_LEFT -> Glyph.chevronLeft
-                Gesture.SWIPE_RIGHT -> Glyph.chevronRight
+                Gesture.SWIPE_LEFT, Gesture.ROWS_LEFT -> Glyph.chevronLeft
+                Gesture.SWIPE_RIGHT, Gesture.ROWS_RIGHT -> Glyph.chevronRight
             }
-            SettingRow(gestureName(g), actionName(data.settings.gestures[g] ?: GestureAction(ActionKind.NONE), apps, data), icon,
+            val name = when (g) {
+                Gesture.ROWS_LEFT -> "Swipe left"
+                Gesture.ROWS_RIGHT -> "Swipe right"
+                else -> gestureName(g)
+            }
+            SettingRow(name, actionName(data.settings.gestures[g] ?: GestureAction(ActionKind.NONE), apps, data), icon,
                 onClick = { ui.sheet = Sheet.GesturePick(g) })
         }
+        listOf(Gesture.SWIPE_UP, Gesture.SWIPE_DOWN, Gesture.DOUBLE_TAP, Gesture.SWIPE_LEFT, Gesture.SWIPE_RIGHT).forEach { row(it) }
         SettingRow("Long press", "Edit home screen", Glyph.pencil)
+        Spacer(Modifier.height(22.dp))
+        SectionLabel("On your apps")
+        Text("Sideways across the rows of apps at the bottom.", style = Type.small, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+        row(Gesture.ROWS_LEFT)
+        row(Gesture.ROWS_RIGHT)
         Spacer(Modifier.height(18.dp))
+        val usesDnd = data.settings.gestures.values.any { it.kind == ActionKind.DND }
+        if (usesDnd && !SystemActions.canToggleDnd(context)) {
+            Card {
+                Text("One more step for Do Not Disturb", style = Type.body.copy(fontWeight = FontWeight.Medium))
+                Spacer(Modifier.height(6.dp))
+                Text("Turning Do Not Disturb on and off needs Launcher allowed under Do Not Disturb access.",
+                    style = Type.small.copy(lineHeight = 19.sp))
+                Spacer(Modifier.height(12.dp))
+                PrimaryButton("Allow access", Modifier.fillMaxWidth()) { SystemActions.openDndAccess(context) }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
         val needsA11y = data.settings.gestures.values.any { it.kind == ActionKind.LOCK }
         if (needsA11y) {
             Card {

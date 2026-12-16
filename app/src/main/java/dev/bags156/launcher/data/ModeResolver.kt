@@ -40,6 +40,21 @@ object ModeResolver {
         }
     }
 
+    /**
+     * The mode one step forward (1) or back (-1) among the enabled modes, from the one showing now.
+     * Returns the id to pick by hand, or "" when that step lands on the mode that would show anyway,
+     * so stepping back to it hands control back to your schedules and triggers.
+     */
+    fun step(data: LauncherData, now: LocalDateTime, connectedBt: Set<String>, dndSince: Long, direction: Int): String {
+        val enabled = data.modes.filterIndexed { i, m -> m.enabled || i == 0 }
+        if (enabled.size < 2) return data.manualMode
+        val current = resolve(data, now, connectedBt, dndSince)
+        val i = enabled.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
+        val next = enabled[(i + direction).mod(enabled.size)]
+        val automatic = resolve(data.copy(manualMode = ""), now, connectedBt, dndSince)
+        return if (next.id == automatic.id) "" else next.id
+    }
+
     fun describe(mode: Mode): String = when (mode.trigger) {
         TriggerKind.MANUAL -> "When you pick it"
         TriggerKind.BLUETOOTH -> if (mode.btName.isNotBlank()) "When ${mode.btName} connects" else "When your car connects"

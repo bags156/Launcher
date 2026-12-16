@@ -19,6 +19,10 @@ import dev.bags156.launcher.data.LauncherData
 import dev.bags156.launcher.data.Mode
 import dev.bags156.launcher.search.SearchFilter
 import dev.bags156.launcher.system.SystemActions
+import java.time.LocalDateTime
+import dev.bags156.launcher.data.ModeResolver
+import dev.bags156.launcher.system.Bluetooth
+import dev.bags156.launcher.system.Dnd
 
 enum class Page { HOME, LOOK, MODES, MODE_EDIT, GESTURES, SETTINGS, HIDDEN, SEARCH_SETTINGS, ONBOARDING }
 
@@ -149,6 +153,30 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
             ActionKind.APP -> apps.byKey(action.app)?.let { launch(it); true } ?: false
             ActionKind.EDIT -> { ui.editing = true; true }
             ActionKind.MODES -> { ui.sheet = Sheet.ModeMenu; true }
+            ActionKind.DND -> {
+                when (val nowOn = SystemActions.toggleDnd(context)) {
+                    null -> { ui.toast("Allow Launcher under Do Not Disturb access to turn it on and off"); SystemActions.openDndAccess(context); false }
+                    else -> {
+                        ui.toast(if (nowOn) "Do Not Disturb on" else "Do Not Disturb off")
+                        // A schedule or another app can keep it on; say so instead of looking broken.
+                        if (!nowOn) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                            Dnd.refresh(context)
+                            if (Dnd.since.value > 0L) ui.toast("Do Not Disturb is still on from a schedule. Turn that off in Quick Settings.")
+                        }, 700)
+                        true
+                    }
+                }
+            }
+            ActionKind.MODE_NEXT, ActionKind.MODE_PREV -> {
+                val id = ModeResolver.step(data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value,
+                    if (action.kind == ActionKind.MODE_NEXT) 1 else -1)
+                if (id == data.manualMode) false else {
+                    store.update { it.copy(manualMode = id, manualAt = System.currentTimeMillis()) }
+                    val shown = ModeResolver.resolve(store.data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value)
+                    ui.toast(if (id.isEmpty()) "${shown.name} · automatic" else shown.name)
+                    true
+                }
+            }
         }
     }
 

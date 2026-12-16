@@ -67,6 +67,32 @@ object SystemActions {
         false
     }
 
+    /** Whether the launcher may turn Do Not Disturb on and off. */
+    fun canToggleDnd(context: Context): Boolean =
+        context.getSystemService(android.app.NotificationManager::class.java).isNotificationPolicyAccessGranted ||
+            NotificationWatcher.instance != null
+
+    /**
+     * Turns Do Not Disturb on (priority only, so your exceptions still ring) or off. Returns the new
+     * state, or null if the launcher isn't allowed to change it.
+     */
+    fun toggleDnd(context: Context): Boolean? {
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        val on = nm.currentInterruptionFilter.let {
+            it != android.app.NotificationManager.INTERRUPTION_FILTER_ALL && it != android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        }
+        val target = if (on) android.app.NotificationManager.INTERRUPTION_FILTER_ALL else android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        return when {
+            nm.isNotificationPolicyAccessGranted -> runCatching { nm.setInterruptionFilter(target); !on }.getOrNull()
+            NotificationWatcher.instance != null -> runCatching { NotificationWatcher.instance?.requestInterruptionFilter(target); !on }.getOrNull()
+            else -> null
+        }
+    }
+
+    fun openDndAccess(context: Context) {
+        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
     fun openAccessibilitySettings(context: Context) {
         context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }

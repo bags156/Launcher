@@ -880,8 +880,43 @@ private fun AppRows(env: HomeEnv, ui: UiState, actions: Actions, dragOpen: Modif
         }
     }
 
+    // Sideways across the rows runs their own gestures (by default: the next or previous mode).
+    // The rows follow your finger a little and spring back, with a tick when the swipe will count.
+    val leftKind = env.settings.gestures[Gesture.ROWS_LEFT]?.kind ?: ActionKind.NONE
+    val rightKind = env.settings.gestures[Gesture.ROWS_RIGHT]?.kind ?: ActionKind.NONE
+    val shift = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val threshold = with(density) { 72.dp.toPx() }
+    val maxShift = with(density) { 56.dp.toPx() }
+    val latestData by rememberUpdatedState(env.data)
+    val sideways = Modifier.pointerInput(leftKind, rightKind, editing) {
+        if (editing || (leftKind == ActionKind.NONE && rightKind == ActionKind.NONE)) return@pointerInput
+        var total = 0f
+        var armed = false
+        detectHorizontalDragGestures(
+            onDragStart = { total = 0f; armed = false },
+            onDragEnd = {
+                val gesture = if (total < 0) Gesture.ROWS_LEFT else Gesture.ROWS_RIGHT
+                if (armed) actions.gesture(gesture, latestData)
+                scope.launch { shift.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 500f)) }
+            },
+            onDragCancel = { scope.launch { shift.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 500f)) } },
+        ) { change, amount ->
+            val kind = if (total + amount < 0) leftKind else rightKind
+            if (kind == ActionKind.NONE) return@detectHorizontalDragGestures
+            change.consume()
+            total += amount
+            val nowArmed = kotlin.math.abs(total) > threshold
+            if (nowArmed != armed) { armed = nowArmed; if (armed) Haptics.threshold(view) }
+            // Rubber band: easy at first, then stiffer.
+            val pull = maxShift * kotlin.math.tanh(total / (maxShift * 2.2f))
+            scope.launch { shift.snapTo(pull) }
+        }
+    }
+
     Column(
-        dragOpen.fillMaxWidth().padding(horizontal = 10.dp),
+        dragOpen.then(sideways).graphicsLayer { translationX = shift.value }.fillMaxWidth().padding(horizontal = 10.dp),
         verticalArrangement = Arrangement.spacedBy(if (labels) 10.dp else 18.dp),
     ) {
         for (r in 0 until rows) {
