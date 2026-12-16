@@ -103,6 +103,8 @@ data class Settings(
     val drawerSearchTop: Boolean = true,
     /** Names under the apps on the home screen. */
     val homeLabels: Boolean = false,
+    val driveAndroidAuto: Boolean = true,
+    val driveApps: Map<DriveTile, String> = emptyMap(),
 )
 
 data class LauncherData(
@@ -316,6 +318,8 @@ fun Settings.toJson(): JSONObject = JSONObject()
     .put("pinnedRows", pinnedRows).put("frequentRow", frequentRow)
     .put("favoriteRows", favoriteRows).put("favoritesAutoFill", favoritesAutoFill)
     .put("drawerList", drawerList).put("drawerSearchTop", drawerSearchTop).put("homeLabels", homeLabels)
+    .put("driveAndroidAuto", driveAndroidAuto)
+    .put("driveApps", JSONObject().also { apps -> driveApps.forEach { (tile, key) -> apps.put(tile.name, key) } })
 
 fun settingsFromJson(o: JSONObject?): Settings {
     if (o == null) return Settings()
@@ -362,6 +366,14 @@ fun settingsFromJson(o: JSONObject?): Settings {
         drawerList = o.optBoolean("drawerList", d.drawerList),
         drawerSearchTop = o.optBoolean("drawerSearchTop", d.drawerSearchTop),
         homeLabels = o.optBoolean("homeLabels", d.homeLabels),
+        driveAndroidAuto = o.optBoolean("driveAndroidAuto", d.driveAndroidAuto),
+        driveApps = buildMap {
+            val apps = o.optJSONObject("driveApps")
+            for (tile in DriveTile.entries) {
+                val key = apps?.optString(tile.name).orEmpty()
+                if (key.isNotBlank()) put(tile, key)
+            }
+        },
     )
 }
 

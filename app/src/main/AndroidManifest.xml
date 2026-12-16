@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- No INTERNET permission: the launcher cannot go online. Web searches hand off to your browser. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
     <!-- A launcher lists every app you can open. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
@@ -21,6 +22,11 @@
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Android 15's private space appears in the drawer when it's unlocked (home apps only). -->
     <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" tools:ignore="ProtectedPermissions" />
+
+    <!-- Observe the Android Auto connection provider from the phone. -->
+    <queries>
+        <provider android:authorities="androidx.car.app.connection" />
+    </queries>
 
     <application
         android:name=".LauncherApp"

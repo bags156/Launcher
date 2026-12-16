@@ -135,6 +135,32 @@ for probe in icon-probe-round.png icon-probe-rounded-square.png; do
   adb exec-out run-as "$PKG" cat "files/$probe" > "$OUT/$probe"
 done
 
+wait_for_drive() {
+  local expected=$1 actual
+  for attempt in 1 2 3 4 5; do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb shell cat /sdcard/ui.xml > ui.xml
+    if grep -q '<hierarchy' ui.xml; then
+      actual=off
+      if grep -q 'text="Android Auto connected"' ui.xml; then actual=on; fi
+      if [ "$actual" = "$expected" ]; then return 0; fi
+    fi
+    sleep 1
+  done
+  shoot drive-check-failed 0
+  echo "Expected Drive to be $expected"
+  exit 1
+}
+
+sleep_and_wake() {
+  adb shell input keyevent KEYCODE_SLEEP
+  sleep 1
+  adb shell input keyevent KEYCODE_WAKEUP
+  adb shell wm dismiss-keyguard
+  adb shell input keyevent KEYCODE_HOME
+  sleep 1
+}
+
 # First run, before anything is set up.
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 shoot 00-first-run 6
@@ -148,6 +174,41 @@ demo --es screen home --es background photo
 shoot 02-home-glass 5
 adb shell input keyevent KEYCODE_HOME
 shoot 02b-home-after-home-key 3
+
+# Simulated Android Auto connection. The actual home UI handles the tiles and session controls.
+demo --ez androidAuto true
+wait_for_drive on
+shoot 39-drive 2
+tap_text "Drive settings" exact || exit 1
+tap_text "Maps" exact || exit 1
+tap_text "Chrome" exact || exit 1
+sleep 1
+adb exec-out run-as "$PKG" cat files/launcher.json > "$OUT/drive-shortcut.txt"
+python3 - "$OUT/drive-shortcut.txt" <<'PY'
+import json, sys
+shortcut = json.load(open(sys.argv[1]))["settings"]["driveApps"]["MAPS"]
+assert shortcut.startswith("com.android.chrome/"), shortcut
+PY
+if [ "$?" -ne 0 ]; then exit 1; fi
+adb shell input keyevent KEYCODE_HOME
+wait_for_drive on
+tap_text "Use phone" exact || exit 1
+wait_for_drive off
+sleep_and_wake
+wait_for_drive on
+tap_text "Skip this trip" exact || exit 1
+sleep_and_wake
+wait_for_drive off
+adb shell am force-stop "$PKG"
+demo --ez androidAuto true
+wait_for_drive off
+demo --ez androidAuto false
+sleep 4
+demo --ez androidAuto true
+wait_for_drive on
+demo --ez androidAuto false --ez disableDrive true
+wait_for_drive off
+demo --es screen home --es background photo
 
 # Exercise the size control before the longer general walkthrough.
 set_icon_size 60

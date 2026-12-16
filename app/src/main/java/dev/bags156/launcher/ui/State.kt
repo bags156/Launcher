@@ -23,6 +23,11 @@ import java.time.LocalDateTime
 import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.system.Bluetooth
 import dev.bags156.launcher.system.Dnd
+import dev.bags156.launcher.data.DRIVE_MODE_ID
+import dev.bags156.launcher.data.DriveTile
+import dev.bags156.launcher.data.Profile
+import dev.bags156.launcher.data.Settings
+import dev.bags156.launcher.system.MediaInfo
 
 enum class Page { HOME, LOOK, MODES, MODE_EDIT, GESTURES, SETTINGS, HIDDEN, SEARCH_SETTINGS, ONBOARDING }
 
@@ -45,6 +50,7 @@ sealed class PickPurpose {
     data object DrawerFavorites : PickPurpose()
     data class FocusApps(val modeId: String) : PickPurpose()
     data class GestureApp(val gesture: Gesture) : PickPurpose()
+    data class DriveApp(val tile: DriveTile) : PickPurpose()
 }
 
 /** Screen-level state that isn't saved: which page or sheet is open, edit mode, the search text. */
@@ -124,6 +130,46 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
         }
     }
 
+    fun leaveDrive(skipTrip: Boolean) {
+        if (skipTrip) app.drive.skipTrip() else app.drive.usePhone()
+        if (store.data.manualMode == DRIVE_MODE_ID) store.update { it.copy(manualMode = "") }
+        ui.reset()
+    }
+
+    fun openDriveTile(tile: DriveTile, settings: Settings, media: MediaInfo?) {
+        val configured = settings.driveApps[tile]
+        if (configured != null) {
+            val entry = apps.byKey(configured)
+            if (entry != null) launch(entry)
+            else ui.sheet = Sheet.PickApps(PickPurpose.DriveApp(tile))
+            return
+        }
+        val packages = when (tile) {
+            DriveTile.MAPS -> listOf("com.google.android.apps.maps", "com.waze")
+            DriveTile.MUSIC -> listOfNotNull(media?.pkg, "com.spotify.music", "com.google.android.apps.youtube.music")
+            else -> emptyList()
+        }
+        val installed = apps.apps.value
+        val entry = packages.firstNotNullOfOrNull { pkg ->
+            installed.firstOrNull { it.pkg == pkg && it.profile == Profile.PERSONAL && it.key !in store.data.hidden }
+        }
+        if (entry != null) {
+            launch(entry)
+            return
+        }
+        val intents = when (tile) {
+            DriveTile.MAPS -> listOf(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MAPS))
+            DriveTile.MUSIC -> listOf(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC))
+            DriveTile.PHONE -> listOf(Intent(Intent.ACTION_DIAL))
+            DriveTile.VOICE -> listOf(Intent(Intent.ACTION_VOICE_COMMAND), Intent(Intent.ACTION_ASSIST))
+        }
+        for (intent in intents) {
+            val opened = runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+            if (opened) return
+        }
+        ui.sheet = Sheet.PickApps(PickPurpose.DriveApp(tile))
+    }
+
     fun launchShortcut(info: ShortcutInfo, bounds: ComposeRect? = null) {
         if (!apps.startShortcut(info, bounds?.toAndroid(), options(bounds))) ui.toast("Couldn't open that shortcut")
     }
@@ -180,10 +226,10 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
             }
             ActionKind.MODE_NEXT, ActionKind.MODE_PREV -> {
                 val id = ModeResolver.step(data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value,
-                    if (action.kind == ActionKind.MODE_NEXT) 1 else -1)
+                    if (action.kind == ActionKind.MODE_NEXT) 1 else -1, app.drive.session.value)
                 if (id == data.manualMode) false else {
                     store.update { it.copy(manualMode = id, manualAt = System.currentTimeMillis()) }
-                    val shown = ModeResolver.resolve(store.data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value)
+                    val shown = app.currentMode(store.data)
                     ui.toast(if (id.isEmpty()) "${shown.name} · automatic" else shown.name)
                     true
                 }
@@ -192,6 +238,7 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
     }
 
     fun switchMode(mode: Mode?) {
+        if (mode?.id == DRIVE_MODE_ID) app.drive.resume()
         store.update { it.copy(manualMode = mode?.id.orEmpty(), manualAt = System.currentTimeMillis()) }
     }
 }
