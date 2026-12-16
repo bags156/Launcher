@@ -52,7 +52,7 @@ for node in pick[:1]:
     print((x1 + x2) // 2, (y1 + y2) // 2)
 PY
 )
-  if [ -n "$point" ]; then adb shell input tap $point; else echo "text not found: $1"; fi
+  if [ -n "$point" ]; then adb shell input tap $point; else echo "text not found: $1"; return 1; fi
 }
 
 
@@ -101,6 +101,40 @@ PY
   if [ "$?" -ne 0 ]; then shoot icon-size-slider-failed 0; exit 1; fi
 }
 
+select_icon_shape() {
+  demo --es screen look
+  sleep 2
+  local selected=false
+  for attempt in 1 2 3 4; do
+    if tap_text "$1"; then selected=true; break; fi
+    adb shell input swipe $((W / 2)) $((H * 78 / 100)) $((W / 2)) $((H * 51 / 100)) 400
+    sleep 1
+  done
+  if [ "$selected" != true ]; then shoot icon-shape-control-missing 0; exit 1; fi
+  sleep 1
+  adb exec-out run-as "$PKG" cat files/launcher.json > "$OUT/icon-shape-selection.txt"
+  python3 - "$OUT/icon-shape-selection.txt" "$2" <<'PY'
+import json, sys
+shape = json.load(open(sys.argv[1]))["settings"]["iconShape"]
+assert shape == sys.argv[2], f"Expected {sys.argv[2]}, got {shape}"
+PY
+  if [ "$?" -ne 0 ]; then shoot icon-shape-selection-failed 0; exit 1; fi
+}
+
+# Exercise the rasterizer independently of the emulator's default icon mask.
+adb shell am start -W -n "$PKG/.IconRenderingCheckActivity" > /dev/null
+adb exec-out run-as "$PKG" cat files/icon-shape-checks.json > "$OUT/icon-shape-checks.txt"
+python3 - "$OUT/icon-shape-checks.txt" <<'PY'
+import json, sys
+result = json.load(open(sys.argv[1]))
+print(result)
+assert result["passed"], result
+PY
+if [ "$?" -ne 0 ]; then exit 1; fi
+for probe in icon-probe-round.png icon-probe-rounded-square.png; do
+  adb exec-out run-as "$PKG" cat "files/$probe" > "$OUT/$probe"
+done
+
 # First run, before anything is set up.
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 shoot 00-first-run 6
@@ -118,6 +152,8 @@ shoot 02b-home-after-home-key 3
 # Exercise the size control before the longer general walkthrough.
 set_icon_size 60
 shoot 31-icons-small-setting 2
+select_icon_shape "Rounded square" ROUNDED_SQUARE
+shoot 37-icon-shape-setting 2
 adb shell input keyevent KEYCODE_HOME
 shoot 32-icons-small-home 2
 demo --es screen drawer
@@ -132,11 +168,15 @@ shoot 35-icons-small-restarted 3
 adb shell "run-as $PKG cat files/launcher.json" > "$OUT/icon-size-after-restart.txt"
 python3 - "$OUT/icon-size-after-restart.txt" <<'PY'
 import json, sys
-size = json.load(open(sys.argv[1]))["settings"]["iconSizePercent"]
-assert size == 60, f"Icon size did not survive restart: {size}"
+settings = json.load(open(sys.argv[1]))["settings"]
+assert settings["iconSizePercent"] == 60, settings
+assert settings["iconShape"] == "ROUNDED_SQUARE", settings
 PY
 if [ "$?" -ne 0 ]; then exit 1; fi
 
+select_icon_shape "Round" CIRCLE
+shoot 38-icon-shape-round 2
+select_icon_shape "Default" DEFAULT
 set_icon_size 100
 shoot 36-icons-default-setting 2
 adb shell input keyevent KEYCODE_HOME

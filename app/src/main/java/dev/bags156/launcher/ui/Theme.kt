@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import dev.bags156.launcher.R
+import dev.bags156.launcher.data.IconShape
 
 /* Pure black first: depth comes from tone, never shadows. One accent, chosen in Look. */
 object Ink {
@@ -105,9 +106,15 @@ object Haptics {
 
 val LocalAccent = staticCompositionLocalOf { Color(0xFF8AB4FF) }
 val LocalAppIconScale = compositionLocalOf { 1f }
+val LocalAppIconShape = compositionLocalOf { IconShape.DEFAULT }
 
 @Composable
-fun LauncherTheme(accent: Color, iconSizePercent: Int = 100, content: @Composable () -> Unit) {
+fun LauncherTheme(
+    accent: Color,
+    iconSizePercent: Int = 100,
+    iconShape: IconShape = IconShape.DEFAULT,
+    content: @Composable () -> Unit,
+) {
     val scheme = darkColorScheme(
         primary = accent,
         onPrimary = Ink.Black,
@@ -131,6 +138,7 @@ fun LauncherTheme(accent: Color, iconSizePercent: Int = 100, content: @Composabl
     CompositionLocalProvider(
         LocalAccent provides accent,
         LocalAppIconScale provides (iconSizePercent.coerceIn(60, 100) / 100f),
+        LocalAppIconShape provides iconShape,
     ) {
         MaterialTheme(colorScheme = scheme, content = content)
     }

@@ -474,13 +474,19 @@ fun AppIcon(
     val accent = LocalAccent.current
     val accentInt = accent.toArgb()
     val iconSize = size * LocalAppIconScale.current
+    val shape = LocalAppIconShape.current
     var bounds by remember { mutableStateOf<Rect?>(null) }
     val version = repo?.iconVersion?.collectAsState()?.value ?: 0
     val bitmap by produceState(
-        initialValue = if (style == IconStyle.LETTERS) null else repo?.cachedIcon(entry, style, accentInt),
-        entry.key, style, accentInt, version,
+        initialValue = if (style == IconStyle.LETTERS) null else repo?.cachedIcon(entry, style, accentInt, shape),
+        entry.key, style, accentInt, shape, version,
     ) {
-        if (style != IconStyle.LETTERS && repo != null) value = repo.icon(entry, style, accentInt)
+        if (style == IconStyle.LETTERS || repo == null) {
+            value = null
+        } else {
+            value = repo.cachedIcon(entry, style, accentInt, shape) ?: repo.cachedIcon(entry, style, accentInt)
+            value = repo.icon(entry, style, accentInt, shape) ?: value
+        }
     }
     Column(
         modifier

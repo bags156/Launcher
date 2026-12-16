@@ -11,6 +11,9 @@ import dev.bags156.launcher.data.Gesture
 import dev.bags156.launcher.data.GestureAction
 import dev.bags156.launcher.data.DrawerFavorites
 import dev.bags156.launcher.data.Settings
+import dev.bags156.launcher.data.IconShape
+import dev.bags156.launcher.data.IconStyle
+import dev.bags156.launcher.data.appIconCacheKey
 import dev.bags156.launcher.data.ClockStyle
 import dev.bags156.launcher.data.FrequentRow
 import dev.bags156.launcher.data.Preset
@@ -46,7 +49,7 @@ class DataTest {
             manualAt = 1234L,
             frequent = listOf("a/b#0", "c/d#0"),
             drawerFavorites = listOf("c/d#0", "a/b#0"),
-        ).let { it.copy(settings = it.settings.copy(name = "Will", columns = 5, iconSizePercent = 80, glassHint = true, keyboardOnOpen = true,
+        ).let { it.copy(settings = it.settings.copy(name = "Will", columns = 5, iconSizePercent = 80, iconShape = IconShape.ROUNDED_SQUARE, glassHint = true, keyboardOnOpen = true,
             pinnedRows = 3, frequentRow = false, favoriteRows = 5, favoritesAutoFill = false, drawerList = false,
             gestures = it.settings.gestures + (Gesture.SWIPE_DOWN to GestureAction(ActionKind.DRAWER)))) }
         val back = launcherDataFromJson(JSONObject(data.toJson().toString()))
@@ -76,6 +79,33 @@ class DataTest {
             val data = LauncherData(settings = Settings(iconSizePercent = size))
             assertEquals(size, launcherDataFromJson(JSONObject(data.toJson().toString())).settings.iconSizePercent)
         }
+    }
+
+    @Test fun iconShapeLoadsOlderBackupsAndUnknownValues() {
+        fun load(shape: String?) = launcherDataFromJson(JSONObject().put("settings", JSONObject().also {
+            if (shape != null) it.put("iconShape", shape)
+        })).settings.iconShape
+        assertEquals(IconShape.DEFAULT, load(null))
+        assertEquals(IconShape.DEFAULT, load("future-shape"))
+        for (shape in IconShape.entries) {
+            val data = LauncherData(settings = Settings(iconShape = shape, iconSizePercent = 80))
+            val restored = launcherDataFromJson(JSONObject(data.toJson().toString()))
+            assertEquals(shape, restored.settings.iconShape)
+            assertEquals(80, restored.settings.iconSizePercent)
+        }
+    }
+
+    @Test fun iconCachesSeparateShapesStylesProfilesAndThemedAccents() {
+        val keys = buildSet {
+            for (shape in IconShape.entries) for (style in IconStyle.entries) for (profile in listOf(0, 10)) {
+                add(appIconCacheKey("pkg/Activity#$profile", style, 123, shape))
+            }
+        }
+        assertEquals(IconShape.entries.size * IconStyle.entries.size * 2, keys.size)
+        assertFalse(appIconCacheKey("pkg/Activity#0", IconStyle.THEMED, 123, IconShape.CIRCLE) ==
+            appIconCacheKey("pkg/Activity#0", IconStyle.THEMED, 456, IconShape.CIRCLE))
+        assertEquals(appIconCacheKey("pkg/Activity#0", IconStyle.ORIGINAL, 123, IconShape.CIRCLE),
+            appIconCacheKey("pkg/Activity#0", IconStyle.ORIGINAL, 456, IconShape.CIRCLE))
     }
 
     @Test fun presetFindsAppsByNameThenPackage() {

@@ -10,6 +10,7 @@ import org.json.JSONObject
 
 enum class ClockStyle { GLASS, THIN, MONO, WORDS, STACKED }
 enum class IconStyle { ORIGINAL, THEMED, LETTERS }
+enum class IconShape { DEFAULT, CIRCLE, ROUNDED_SQUARE }
 enum class BlockType { CLOCK, APPS, NOTE, WIDGET, MEDIA, CALENDAR, FREQUENT }
 enum class BlockSize { HALF, FULL }
 enum class AppsDisplay { ROW, GRID, FOLDER }
@@ -71,6 +72,7 @@ data class Settings(
     val accentFromPhoto: Boolean = false,
     val clockStyle: ClockStyle = ClockStyle.GLASS,
     val iconStyle: IconStyle = IconStyle.ORIGINAL,
+    val iconShape: IconShape = IconShape.DEFAULT,
     /** Icon artwork as a percentage of its usual size; app slots keep their full tap area. */
     val iconSizePercent: Int = 100,
     val columns: Int = 5,
@@ -297,6 +299,7 @@ fun Settings.toJson(): JSONObject = JSONObject()
     .put("name", name).put("accent", accent).put("accentFromPhoto", accentFromPhoto)
     .put("clockStyle", clockStyle.name).put("iconStyle", iconStyle.name).put("columns", columns)
     .put("iconSizePercent", iconSizePercent)
+    .put("iconShape", iconShape.name)
     .put("showLabels", showLabels).put("showStatusBar", showStatusBar).put("keyboardOnOpen", keyboardOnOpen)
     .put("notificationDots", notificationDots)
     .put("gestures", JSONObject().also { g ->
@@ -338,6 +341,7 @@ fun settingsFromJson(o: JSONObject?): Settings {
         accentFromPhoto = o.optBoolean("accentFromPhoto", false),
         clockStyle = enumOr(o.optString("clockStyle"), d.clockStyle),
         iconStyle = enumOr(o.optString("iconStyle"), d.iconStyle),
+        iconShape = enumOr(o.optString("iconShape"), d.iconShape),
         iconSizePercent = o.optInt("iconSizePercent", d.iconSizePercent).coerceIn(60, 100),
         columns = o.optInt("columns", d.columns).coerceIn(3, 6),
         showLabels = o.optBoolean("showLabels", d.showLabels),

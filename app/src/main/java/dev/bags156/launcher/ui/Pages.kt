@@ -62,6 +62,7 @@ import dev.bags156.launcher.data.BackgroundKind
 import dev.bags156.launcher.data.ClockStyle
 import dev.bags156.launcher.data.Gesture
 import dev.bags156.launcher.data.GestureAction
+import dev.bags156.launcher.data.IconShape
 import dev.bags156.launcher.data.IconStyle
 import dev.bags156.launcher.data.LauncherData
 import dev.bags156.launcher.data.Mode
@@ -242,6 +243,17 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
             valueDescription = "${s.iconSizePercent} percent",
         )
         Text("Smaller icons on home, in the drawer and in folders. 100% is the default size.", style = Type.tiny)
+
+        Spacer(Modifier.height(18.dp))
+        Text("Icon shape", style = Type.body, modifier = Modifier.padding(bottom = 10.dp))
+        Segmented(
+            listOf(IconShape.DEFAULT to "Default", IconShape.CIRCLE to "Round", IconShape.ROUNDED_SQUARE to "Rounded square"),
+            s.iconShape,
+            { shape -> actions.store.updateSettings { it.copy(iconShape = shape) } },
+        )
+        Text("Applies to supported app icons, including themed icons.", style = Type.tiny,
+            modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+
 
         Spacer(Modifier.height(22.dp))
         SectionLabel(if (target.id == data.modes.first().id) "Background" else "Background · ${target.name} only")
