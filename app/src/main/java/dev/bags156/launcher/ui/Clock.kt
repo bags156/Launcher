@@ -32,6 +32,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -294,62 +297,91 @@ fun GlassClock(text: String, width: androidx.compose.ui.unit.Dp, color: androidx
     val d = LocalDensity.current
     // Sized to the space: "12:47" fills about the width; capped so tablets don't get a billboard.
     val sizeDp = (width.value / 1.9f).coerceIn(64f, 184f)
+    val fontPx = with(d) { sizeDp.dp.toPx() }
     val style = TextStyle(
         fontFamily = ClockFont, fontWeight = FontWeight.ExtraBold,
         fontSize = with(d) { sizeDp.dp.toSp() },
-        lineHeight = with(d) { (sizeDp * 0.84f).dp.toSp() },
         letterSpacing = with(d) { (-sizeDp * 0.012f).dp.toSp() },
-        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
-            androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
-            androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
-        ),
     )
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val layout = remember(text, style) { measurer.measure(text, style) }
+    // The box hugs the digits: in this font they run from 0.673 em above the baseline to 0.014 below.
+    val inkTop = 0.673f * fontPx
+    val inkHeight = (0.673f + 0.016f) * fontPx
+    val dy = inkTop - layout.firstBaseline
     val backdrop = LocalBackdrop.current
+    // A brighter copy of the frosted photo, made once per photo, fills the letters.
+    val bright = remember(backdrop) { backdrop?.let { brightened(it.frosted) } }
     var pos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    val brighten = remember {
-        androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
-            1.45f, 0f, 0f, 0f, 16f,
-            0f, 1.45f, 0f, 0f, 16f,
-            0f, 0f, 1.45f, 0f, 16f,
-            0f, 0f, 0f, 1f, 0f,
-        )))
-    }
     Box(
         Modifier
-            .size(with(d) { layout.size.width.toDp() }, with(d) { layout.size.height.toDp() })
+            .size(with(d) { layout.size.width.toDp() }, with(d) { inkHeight.toDp() })
             .semantics { contentDescription = text }
             .onGloballyPositioned { pos = it.positionInWindow() }
             .drawBehind {
-                // A soft shadow lifts the glass off the photo.
-                drawText(
-                    layout, color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f),
-                    shadow = androidx.compose.ui.graphics.Shadow(
-                        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
-                        androidx.compose.ui.geometry.Offset(0f, 10.dp.toPx()), 30.dp.toPx(),
-                    ),
-                )
-                if (backdrop != null) {
-                    drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, size), androidx.compose.ui.graphics.Paint())
-                    drawText(layout, color = androidx.compose.ui.graphics.Color.White)
-                    drawFrosted(backdrop, pos, androidx.compose.ui.graphics.BlendMode.SrcIn, brighten)
-                    drawRect(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f), blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop)
-                    drawRect(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            0f to androidx.compose.ui.graphics.Color.White.copy(alpha = 0.30f),
-                            0.55f to androidx.compose.ui.graphics.Color.Transparent,
+                translate(top = dy) {
+                    // A soft shadow lifts the glass off the photo.
+                    drawText(
+                        layout, color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f),
+                        shadow = androidx.compose.ui.graphics.Shadow(
+                            androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+                            androidx.compose.ui.geometry.Offset(0f, 10.dp.toPx()), 30.dp.toPx(),
                         ),
-                        blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop,
                     )
-                    drawContext.canvas.restore()
-                    drawText(layout, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f),
-                        drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.1.dp.toPx()))
-                } else {
-                    drawText(layout, color = color)
+                    if (backdrop != null && bright != null) {
+                        drawText(layout, brush = photoBrush(backdrop, bright, pos, dy))
+                        drawText(layout, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f))
+                        drawText(
+                            layout,
+                            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0f to androidx.compose.ui.graphics.Color.White.copy(alpha = 0.30f),
+                                1f to androidx.compose.ui.graphics.Color.Transparent,
+                                startY = layout.firstBaseline - inkTop,
+                                endY = layout.firstBaseline - inkTop * 0.4f,
+                            ),
+                        )
+                        drawText(layout, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f),
+                            drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.1.dp.toPx()))
+                    } else {
+                        drawText(layout, color = color)
+                    }
                 }
             },
     )
+}
+
+/** The frosted photo as a paint for the letters, lined up with where they sit on screen. */
+private fun photoBrush(b: Backdrop, img: androidx.compose.ui.graphics.ImageBitmap, pos: androidx.compose.ui.geometry.Offset, dy: Float) =
+    object : androidx.compose.ui.graphics.ShaderBrush() {
+        override fun createShader(size: androidx.compose.ui.geometry.Size): androidx.compose.ui.graphics.Shader {
+            val scale = kotlin.math.max(b.screenW / img.width, b.screenH / img.height)
+            val offX = (b.screenW - img.width * scale) / 2f
+            val offY = (b.screenH - img.height * scale) / 2f
+            val shader = androidx.compose.ui.graphics.ImageShader(img, androidx.compose.ui.graphics.TileMode.Clamp, androidx.compose.ui.graphics.TileMode.Clamp)
+            shader.setLocalMatrix(android.graphics.Matrix().apply {
+                setScale(scale, scale)
+                postTranslate(offX - pos.x, offY - pos.y - dy)
+            })
+            return shader
+        }
+    }
+
+/** The frosted photo, brightened and a touch more saturated, for glass that glows. */
+private fun brightened(src: androidx.compose.ui.graphics.ImageBitmap): androidx.compose.ui.graphics.ImageBitmap {
+    val bmp = src.asAndroidBitmap()
+    val out = android.graphics.Bitmap.createBitmap(bmp.width, bmp.height, android.graphics.Bitmap.Config.ARGB_8888)
+    val m = android.graphics.ColorMatrix().apply { setSaturation(1.15f) }
+    m.postConcat(android.graphics.ColorMatrix(floatArrayOf(
+        1.45f, 0f, 0f, 0f, 16f,
+        0f, 1.45f, 0f, 0f, 16f,
+        0f, 0f, 1.45f, 0f, 16f,
+        0f, 0f, 0f, 1f, 0f,
+    )))
+    android.graphics.Canvas(out).drawBitmap(bmp, 0f, 0f, android.graphics.Paint().apply {
+        colorFilter = android.graphics.ColorMatrixColorFilter(m)
+        isFilterBitmap = true
+    })
+    return out.asImageBitmap()
 }
 
 /** The date under the glass clock, written out: "Tuesday, December 15". */

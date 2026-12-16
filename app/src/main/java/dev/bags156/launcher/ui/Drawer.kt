@@ -434,7 +434,7 @@ private fun AllApps(
             } else {
                 if (favorites.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "favLabel") {
-                        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("Favorites", style = Type.label.copy(color = if (onPhoto) Ink.Text2 else Ink.Faint), modifier = Modifier.weight(1f))
                             Text("Edit", style = Type.small.copy(color = accent, fontWeight = FontWeight.Medium),
                                 modifier = Modifier.semantics { contentDescription = "Edit favorites" }
