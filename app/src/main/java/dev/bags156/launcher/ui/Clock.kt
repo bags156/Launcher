@@ -280,7 +280,7 @@ fun SmartLine(now: LocalDateTime, smart: Smart?, color: androidx.compose.ui.grap
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text("·", style = Type.small.copy(fontSize = 14.sp, color = Ink.Ghost))
+                    if (showDate) Text("·", style = Type.small.copy(fontSize = 14.sp, color = Ink.Ghost))
                     LineIcon(icon, size = 14.dp, color = color)
                     Text(text, style = Type.small.copy(fontSize = 14.sp, color = color).onPhoto(LocalOnPhoto.current), maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(end = 4.dp))
