@@ -239,6 +239,7 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
             s.iconSizePercent.toFloat(),
             { v -> actions.store.updateSettings { it.copy(iconSizePercent = v.roundToInt().coerceIn(60, 100)) } },
             60f..100f, steps = 7, label = "Icon size",
+            valueDescription = "${s.iconSizePercent} percent",
         )
         Text("Smaller icons on home, in the drawer and in folders. 100% is the default size.", style = Type.tiny)
 

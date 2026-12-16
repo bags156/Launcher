@@ -72,6 +72,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -285,14 +286,17 @@ fun PageScaffold(title: String, onBack: () -> Unit, subtitle: String? = null, co
 }
 
 @Composable
-fun LauncherSlider(value: Float, onChange: (Float) -> Unit, range: ClosedFloatingPointRange<Float>, steps: Int = 0, label: String) {
+fun LauncherSlider(value: Float, onChange: (Float) -> Unit, range: ClosedFloatingPointRange<Float>, steps: Int = 0, label: String, valueDescription: String? = null) {
     val accent = LocalAccent.current
     Slider(
         value = value,
         onValueChange = onChange,
         valueRange = range,
         steps = steps,
-        modifier = Modifier.semantics { contentDescription = label },
+        modifier = Modifier.semantics {
+            contentDescription = label
+            if (valueDescription != null) stateDescription = valueDescription
+        },
         colors = SliderDefaults.colors(
             thumbColor = accent,
             activeTrackColor = accent,
