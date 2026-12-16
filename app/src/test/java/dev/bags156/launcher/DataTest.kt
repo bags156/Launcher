@@ -46,7 +46,7 @@ class DataTest {
             manualAt = 1234L,
             frequent = listOf("a/b#0", "c/d#0"),
             drawerFavorites = listOf("c/d#0", "a/b#0"),
-        ).let { it.copy(settings = it.settings.copy(name = "Will", columns = 5, glassHint = true, keyboardOnOpen = true,
+        ).let { it.copy(settings = it.settings.copy(name = "Will", columns = 5, iconSizePercent = 80, glassHint = true, keyboardOnOpen = true,
             pinnedRows = 3, frequentRow = false, favoriteRows = 5, favoritesAutoFill = false, drawerList = false,
             gestures = it.settings.gestures + (Gesture.SWIPE_DOWN to GestureAction(ActionKind.DRAWER)))) }
         val back = launcherDataFromJson(JSONObject(data.toJson().toString()))
@@ -59,6 +59,23 @@ class DataTest {
         assertEquals(data.manualAt, back.manualAt)
         assertEquals(data.frequent, back.frequent)
         assertEquals(data.drawerFavorites, back.drawerFavorites)
+    }
+
+    @Test fun iconSizeLoadsOldBackupsAndClampsImportedValues() {
+        fun load(size: Int?): Int {
+            val settings = JSONObject().put("columns", 6)
+            if (size != null) settings.put("iconSizePercent", size)
+            return launcherDataFromJson(JSONObject().put("settings", settings)).settings.iconSizePercent
+        }
+        assertEquals(100, Settings().iconSizePercent)
+        assertEquals(100, load(null))
+        assertEquals(60, load(0))
+        assertEquals(100, load(150))
+        assertEquals(75, load(75))
+        for (size in listOf(60, 80, 100)) {
+            val data = LauncherData(settings = Settings(iconSizePercent = size))
+            assertEquals(size, launcherDataFromJson(JSONObject(data.toJson().toString())).settings.iconSizePercent)
+        }
     }
 
     @Test fun presetFindsAppsByNameThenPackage() {

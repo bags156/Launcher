@@ -72,6 +72,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -285,14 +286,17 @@ fun PageScaffold(title: String, onBack: () -> Unit, subtitle: String? = null, co
 }
 
 @Composable
-fun LauncherSlider(value: Float, onChange: (Float) -> Unit, range: ClosedFloatingPointRange<Float>, steps: Int = 0, label: String) {
+fun LauncherSlider(value: Float, onChange: (Float) -> Unit, range: ClosedFloatingPointRange<Float>, steps: Int = 0, label: String, valueDescription: String? = null) {
     val accent = LocalAccent.current
     Slider(
         value = value,
         onValueChange = onChange,
         valueRange = range,
         steps = steps,
-        modifier = Modifier.semantics { contentDescription = label },
+        modifier = Modifier.semantics {
+            contentDescription = label
+            if (valueDescription != null) stateDescription = valueDescription
+        },
         colors = SliderDefaults.colors(
             thumbColor = accent,
             activeTrackColor = accent,
@@ -469,6 +473,7 @@ fun AppIcon(
     val repo = LocalApps.current
     val accent = LocalAccent.current
     val accentInt = accent.toArgb()
+    val iconSize = size * LocalAppIconScale.current
     var bounds by remember { mutableStateOf<Rect?>(null) }
     val version = repo?.iconVersion?.collectAsState()?.value ?: 0
     val bitmap by produceState(
@@ -484,23 +489,26 @@ fun AppIcon(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Box(Modifier.size(size).onGloballyPositioned { bounds = it.boundsInWindow() }) {
-            val b = bitmap
-            when {
-                style == IconStyle.LETTERS -> Box(
-                    Modifier.fillMaxSize().clip(RoundedCornerShape(size * 0.3f)).background(Ink.Tile).border(1.dp, Ink.Line2, RoundedCornerShape(size * 0.3f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(monogram(label), style = Type.body.copy(fontSize = (size.value * 0.3f).sp, fontWeight = FontWeight.Medium, color = Ink.Text))
+        // Keep the slot (and its tap target) stable while only the artwork changes size.
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(iconSize).onGloballyPositioned { bounds = it.boundsInWindow() }) {
+                val b = bitmap
+                when {
+                    style == IconStyle.LETTERS -> Box(
+                        Modifier.fillMaxSize().clip(RoundedCornerShape(iconSize * 0.3f)).background(Ink.Tile).border(1.dp, Ink.Line2, RoundedCornerShape(iconSize * 0.3f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(monogram(label), style = Type.body.copy(fontSize = (iconSize.value * 0.3f).sp, fontWeight = FontWeight.Medium, color = Ink.Text))
+                    }
+                    b != null -> Image(b, contentDescription = null, modifier = Modifier.fillMaxSize())
+                    else -> Box(Modifier.fillMaxSize().clip(CircleShape).background(Ink.Tile))
                 }
-                b != null -> Image(b, contentDescription = null, modifier = Modifier.fillMaxSize())
-                else -> Box(Modifier.fillMaxSize().clip(CircleShape).background(Ink.Tile))
-            }
-            if (dot) {
-                Box(
-                    Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-1).dp).size(size * 0.2f)
-                        .clip(CircleShape).background(Ink.Black).padding(2.dp).clip(CircleShape).background(accent)
-                )
+                if (dot) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-1).dp).size(iconSize * 0.2f)
+                            .clip(CircleShape).background(Ink.Black).padding(2.dp).clip(CircleShape).background(accent)
+                    )
+                }
             }
         }
         if (showLabel) {

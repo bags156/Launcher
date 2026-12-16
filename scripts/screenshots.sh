@@ -6,6 +6,8 @@ set -uo pipefail
 PKG=dev.bags156.launcher
 OUT=shots
 mkdir -p "$OUT"
+SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+W=${SIZE%x*}; H=${SIZE#*x}
 
 adb shell settings put system screen_off_timeout 1800000 || true
 adb shell svc power stayon true || true
@@ -53,6 +55,52 @@ PY
   if [ -n "$point" ]; then adb shell input tap $point; else echo "text not found: $1"; fi
 }
 
+
+# Locate the slider by its accessible name: Compose may expose its container as a View.
+set_icon_size() {
+  demo --es screen look
+  sleep 2
+  local slider="" sx sy ex
+  for attempt in 1 2 3 4 5 6; do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb shell cat /sdcard/ui.xml > "$OUT/icon-size-ui.txt"
+    slider=$(python3 - "$OUT/icon-size-ui.txt" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+for node in ET.parse(sys.argv[1]).iter("node"):
+    if "Icon size" in (node.get("content-desc") or ""):
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+        if y2 - y1 >= 80 and x2 > x1:
+            # Accessibility bounds extend past the track; tap safely inside each end.
+            inset = (x2 - x1) // 16
+            print(x1 + inset, (y1 + y2) // 2, x2 - inset)
+            break
+PY
+)
+    [ -n "$slider" ] && break
+    adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 50 / 100)) 300
+    sleep 1
+  done
+  if [ -z "$slider" ]; then
+    shoot icon-size-slider-missing 0
+    echo "Icon size slider not found"
+    exit 1
+  fi
+  read -r sx sy ex <<< "$slider"
+  if [ "$1" -eq 60 ]; then
+    adb shell input tap "$sx" "$sy"
+  else
+    adb shell input tap "$ex" "$sy"
+  fi
+  sleep 1
+  adb shell "run-as $PKG cat files/launcher.json" > "$OUT/icon-size-after-slider.txt"
+  python3 - "$OUT/icon-size-after-slider.txt" "$1" <<'PY'
+import json, sys
+size = json.load(open(sys.argv[1]))["settings"]["iconSizePercent"]
+assert size == int(sys.argv[2]), f"Slider did not change icon size: {size}"
+PY
+  if [ "$?" -ne 0 ]; then shoot icon-size-slider-failed 0; exit 1; fi
+}
+
 # First run, before anything is set up.
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 shoot 00-first-run 6
@@ -66,6 +114,34 @@ demo --es screen home --es background photo
 shoot 02-home-glass 5
 adb shell input keyevent KEYCODE_HOME
 shoot 02b-home-after-home-key 3
+
+# Exercise the size control before the longer general walkthrough.
+set_icon_size 60
+shoot 31-icons-small-setting 2
+adb shell input keyevent KEYCODE_HOME
+shoot 32-icons-small-home 2
+demo --es screen drawer
+shoot 33-icons-small-drawer 2
+search "set"
+shoot 34-icons-small-search 2
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell am force-stop "$PKG"
+adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+shoot 35-icons-small-restarted 3
+adb shell "run-as $PKG cat files/launcher.json" > "$OUT/icon-size-after-restart.txt"
+python3 - "$OUT/icon-size-after-restart.txt" <<'PY'
+import json, sys
+size = json.load(open(sys.argv[1]))["settings"]["iconSizePercent"]
+assert size == 60, f"Icon size did not survive restart: {size}"
+PY
+if [ "$?" -ne 0 ]; then exit 1; fi
+
+set_icon_size 100
+shoot 36-icons-default-setting 2
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+
 
 demo --es screen edit
 shoot 03-edit 4
@@ -186,8 +262,6 @@ shoot 14b-onboarding-photo 3
 adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK
 
 # Real gestures on the real home screen.
-SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
-W=${SIZE%x*}; H=${SIZE#*x}
 demo --es screen home
 sleep 3
 adb shell input keyevent KEYCODE_HOME; sleep 2

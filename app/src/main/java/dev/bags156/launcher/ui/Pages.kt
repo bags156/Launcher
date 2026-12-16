@@ -80,6 +80,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
+import kotlin.math.roundToInt
 
 @Composable
 fun Pages(page: Page, data: LauncherData, mode: Mode, apps: List<AppEntry>, ui: UiState, actions: Actions) {
@@ -229,6 +230,18 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
             },
             style = Type.tiny, modifier = Modifier.padding(top = 8.dp, start = 4.dp),
         )
+        Spacer(Modifier.height(18.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Icon size", style = Type.body, modifier = Modifier.weight(1f))
+            Text("${s.iconSizePercent}%", style = Type.small)
+        }
+        LauncherSlider(
+            s.iconSizePercent.toFloat(),
+            { v -> actions.store.updateSettings { it.copy(iconSizePercent = v.roundToInt().coerceIn(60, 100)) } },
+            60f..100f, steps = 7, label = "Icon size",
+            valueDescription = "${s.iconSizePercent} percent",
+        )
+        Text("Smaller icons on home, in the drawer and in folders. 100% is the default size.", style = Type.tiny)
 
         Spacer(Modifier.height(22.dp))
         SectionLabel(if (target.id == data.modes.first().id) "Background" else "Background · ${target.name} only")
