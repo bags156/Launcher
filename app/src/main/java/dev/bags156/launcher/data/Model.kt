@@ -71,6 +71,8 @@ data class Settings(
     val accentFromPhoto: Boolean = false,
     val clockStyle: ClockStyle = ClockStyle.GLASS,
     val iconStyle: IconStyle = IconStyle.ORIGINAL,
+    /** Icon artwork as a percentage of its usual size; app slots keep their full tap area. */
+    val iconSizePercent: Int = 100,
     val columns: Int = 5,
     val showLabels: Boolean = true,
     val showStatusBar: Boolean = true,
@@ -294,6 +296,7 @@ fun modeFromJson(o: JSONObject): Mode {
 fun Settings.toJson(): JSONObject = JSONObject()
     .put("name", name).put("accent", accent).put("accentFromPhoto", accentFromPhoto)
     .put("clockStyle", clockStyle.name).put("iconStyle", iconStyle.name).put("columns", columns)
+    .put("iconSizePercent", iconSizePercent)
     .put("showLabels", showLabels).put("showStatusBar", showStatusBar).put("keyboardOnOpen", keyboardOnOpen)
     .put("notificationDots", notificationDots)
     .put("gestures", JSONObject().also { g ->
@@ -335,6 +338,7 @@ fun settingsFromJson(o: JSONObject?): Settings {
         accentFromPhoto = o.optBoolean("accentFromPhoto", false),
         clockStyle = enumOr(o.optString("clockStyle"), d.clockStyle),
         iconStyle = enumOr(o.optString("iconStyle"), d.iconStyle),
+        iconSizePercent = o.optInt("iconSizePercent", d.iconSizePercent).coerceIn(60, 100),
         columns = o.optInt("columns", d.columns).coerceIn(3, 6),
         showLabels = o.optBoolean("showLabels", d.showLabels),
         showStatusBar = o.optBoolean("showStatusBar", d.showStatusBar),

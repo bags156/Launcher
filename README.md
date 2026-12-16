@@ -27,6 +27,7 @@ Android 10 and newer.
 - **The line under the clock.** The date, plus whatever matters now: what's playing, an alarm in
   the next 12 hours, charging, or your next event.
 - **Your look.** Accent colors (or one picked from your photo), Original / Themed / Letters icons,
+  icon size from 60% to 100% with a live preview in Look › Icons,
   pure black, your own photo with dim and blur, or the system wallpaper. Drawer columns, labels,
   status bar.
 - **Gestures.** Swipe up or down for apps (you choose), double-tap to lock, swipes for

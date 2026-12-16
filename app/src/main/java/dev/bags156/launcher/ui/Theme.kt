@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -103,9 +104,10 @@ object Haptics {
 }
 
 val LocalAccent = staticCompositionLocalOf { Color(0xFF8AB4FF) }
+val LocalAppIconScale = compositionLocalOf { 1f }
 
 @Composable
-fun LauncherTheme(accent: Color, content: @Composable () -> Unit) {
+fun LauncherTheme(accent: Color, iconSizePercent: Int = 100, content: @Composable () -> Unit) {
     val scheme = darkColorScheme(
         primary = accent,
         onPrimary = Ink.Black,
@@ -126,7 +128,10 @@ fun LauncherTheme(accent: Color, content: @Composable () -> Unit) {
         outline = Ink.Line2,
         outlineVariant = Ink.Line,
     )
-    CompositionLocalProvider(LocalAccent provides accent) {
+    CompositionLocalProvider(
+        LocalAccent provides accent,
+        LocalAppIconScale provides (iconSizePercent.coerceIn(60, 100) / 100f),
+    ) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

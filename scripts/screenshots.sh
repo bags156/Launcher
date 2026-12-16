@@ -382,4 +382,48 @@ adb shell cmd notification set_dnd off
 shoot 26a-dnd-off-morphing 0
 shoot 26-dnd-off 3
 
+# Exercise the real size slider, including its saved value after a process restart.
+demo --es screen look
+sleep 2
+SLIDER=""
+for attempt in 1 2 3 4; do
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > ui.xml
+  SLIDER=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+for node in ET.parse("ui.xml").iter("node"):
+    if node.get("content-desc") == "Icon size" and node.get("class") == "android.widget.SeekBar":
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+        if y2 > y1 and x2 > x1:
+            print(x1 + 1, (y1 + y2) // 2, x2 - 1)
+            break
+PY
+)
+  [ -n "$SLIDER" ] && break
+  adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 50 / 100)) 300
+  sleep 1
+done
+if [ -z "$SLIDER" ]; then echo "Icon size slider not found"; exit 1; fi
+read -r SX SY EX <<< "$SLIDER"
+adb shell input swipe "$EX" "$SY" "$SX" "$SY" 500
+shoot 31-icons-small-setting 2
+adb shell input keyevent KEYCODE_HOME
+shoot 32-icons-small-home 2
+demo --es screen drawer
+shoot 33-icons-small-drawer 2
+search "set"
+shoot 34-icons-small-search 2
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell am force-stop "$PKG"
+adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+shoot 35-icons-small-restarted 3
+adb shell "run-as $PKG cat files/launcher.json" > "$OUT/icon-size-after-restart.txt"
+python3 - "$OUT/icon-size-after-restart.txt" <<'PY'
+import json, sys
+size = json.load(open(sys.argv[1]))["settings"]["iconSizePercent"]
+assert size == 60, f"Icon size did not survive restart: {size}"
+PY
+if [ "$?" -ne 0 ]; then exit 1; fi
+
 adb logcat -d -t 400 | grep -E "AndroidRuntime|FATAL|LauncherWidgets|ActivityTaskManager.*(launcher|deskclock)" > "$OUT/logcat.txt" || true
