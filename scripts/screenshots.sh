@@ -44,7 +44,7 @@ except ET.ParseError:
 def label(n): return ((n.get("text") or "") + " " + (n.get("content-desc") or "")).lower()
 exact = [n for n in nodes if needle == (n.get("text") or "").lower() or needle == (n.get("content-desc") or "").lower()]
 partial = [n for n in nodes if needle in label(n)]
-pick = (exact or partial)
+pick = exact if sys.argv[2] == "exact" else (exact or partial)
 if len(sys.argv) > 2 and sys.argv[2] == "last":
     pick = pick[-1:]
 for node in pick[:1]:
@@ -106,7 +106,7 @@ select_icon_shape() {
   sleep 2
   local selected=false
   for attempt in 1 2 3 4; do
-    if tap_text "$1"; then selected=true; break; fi
+    if tap_text "$1" exact; then selected=true; break; fi
     adb shell input swipe $((W / 2)) $((H * 78 / 100)) $((W / 2)) $((H * 51 / 100)) 400
     sleep 1
   done
