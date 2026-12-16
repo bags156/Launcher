@@ -7,14 +7,9 @@ import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
@@ -293,28 +288,30 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
 
     /* -------------------------------------------------------------- Icons -------------------------------------------------------------- */
 
-    fun cachedIcon(entry: AppEntry, style: IconStyle, accent: Int): ImageBitmap? = memory.get(iconKey(entry, style, accent))
+    fun cachedIcon(entry: AppEntry, style: IconStyle, accent: Int, shape: IconShape = IconShape.DEFAULT): ImageBitmap? =
+        memory.get(appIconCacheKey(entry.key, style, accent, shape))
 
-    private fun iconKey(entry: AppEntry, style: IconStyle, accent: Int) =
-        if (style == IconStyle.THEMED) "${style.name}|$accent|${entry.key}" else "${style.name}|${entry.key}"
+    private fun diskFile(entry: AppEntry, shape: IconShape): File {
+        // Reuse existing disk icons for Default so updating doesn't slow down the first frame.
+        val variant = if (shape == IconShape.DEFAULT) "" else "_${shape.name}"
+        val filename = entry.key.replace(Regex("[^A-Za-z0-9._-]"), "_") + "_$iconPx$variant.png"
+        return File(iconDir, filename)
+    }
 
-    private fun diskFile(entry: AppEntry): File =
-        File(iconDir, entry.key.replace(Regex("[^A-Za-z0-9._-]"), "_") + "_$iconPx.png")
-
-    suspend fun icon(entry: AppEntry, style: IconStyle, accent: Int): ImageBitmap? = withContext(Dispatchers.IO) {
-        val key = iconKey(entry, style, accent)
+    suspend fun icon(entry: AppEntry, style: IconStyle, accent: Int, shape: IconShape = IconShape.DEFAULT): ImageBitmap? = withContext(Dispatchers.IO) {
+        val key = appIconCacheKey(entry.key, style, accent, shape)
         memory.get(key)?.let { return@withContext it }
-        val bitmap: Bitmap? = when (style) {
-            IconStyle.ORIGINAL, IconStyle.LETTERS -> originalBitmap(entry)
-            IconStyle.THEMED -> themedBitmap(entry, accent)
+        val bitmap = when (style) {
+            IconStyle.ORIGINAL, IconStyle.LETTERS -> originalBitmap(entry, shape)
+            IconStyle.THEMED -> themedBitmap(entry, accent, shape)
         }
         bitmap?.asImageBitmap()?.also { memory.put(key, it) }
     }
 
     /** Loads icons into memory ahead of time, so the drawer's first frame already has them. */
-    suspend fun prewarm(entries: List<AppEntry>, style: IconStyle, accent: Int, limit: Int = 160) {
-        entries.take(limit).forEach { e ->
-            if (memory.get(iconKey(e, style, accent)) == null) runCatching { icon(e, style, accent) }
+    suspend fun prewarm(entries: List<AppEntry>, style: IconStyle, accent: Int, shape: IconShape = IconShape.DEFAULT, limit: Int = 160) {
+        entries.take(limit).forEach { entry ->
+            if (cachedIcon(entry, style, accent, shape) == null) runCatching { icon(entry, style, accent, shape) }
         }
     }
 
@@ -325,52 +322,40 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
         }.getOrNull()
     }
 
-    private fun originalBitmap(entry: AppEntry): Bitmap? {
-        val file = diskFile(entry)
+    private fun originalBitmap(entry: AppEntry, shape: IconShape): Bitmap? {
+        val file = diskFile(entry, shape)
         if (file.exists()) {
             BitmapFactory.decodeFile(file.path)?.let { return it }
         }
         val info = activityInfo(entry) ?: return null
-        val d = runCatching { info.getBadgedIcon(densityDpi) }.getOrNull() ?: return null
-        val bmp = render(d, iconPx)
-        runCatching { file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
-        return bmp
+        val raw = if (shape == IconShape.DEFAULT) null else runCatching { info.getIcon(densityDpi) }.getOrNull()
+        val bitmap = if (raw is AdaptiveIconDrawable) {
+            withProfileBadge(entry, IconRendering.render(raw, iconPx, shape))
+        } else {
+            val original = runCatching { info.getBadgedIcon(densityDpi) }.getOrNull() ?: return null
+            render(original, iconPx)
+        }
+        runCatching { file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        return bitmap
     }
 
-    private fun themedBitmap(entry: AppEntry, accent: Int): Bitmap? {
+    private fun themedBitmap(entry: AppEntry, accent: Int, shape: IconShape): Bitmap? {
         val info = activityInfo(entry) ?: return null
         val raw = runCatching { info.getIcon(densityDpi) }.getOrNull() ?: return null
-        val size = iconPx
-        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF161616.toInt() }
-        canvas.drawCircle(size / 2f, size / 2f, size / 2f, bg)
-        val mono = if (Build.VERSION.SDK_INT >= 33 && raw is AdaptiveIconDrawable) raw.monochrome else null
-        if (mono != null) {
-            val pad = (size * 0.25f).toInt()
-            mono.setBounds(-pad, -pad, size + pad, size + pad)
-            mono.colorFilter = PorterDuffColorFilter(accent, PorterDuff.Mode.SRC_IN)
-            mono.draw(canvas)
-        } else {
-            // No themed layer: a grey, slightly smaller copy of the real icon, so it still sits in the set.
-            val inner = render(raw, (size * 0.62f).toInt())
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
-                alpha = 230
-            }
-            val off = (size - inner.width) / 2f
-            canvas.drawBitmap(inner, off, off, paint)
-        }
-        return out
+        return withProfileBadge(entry, IconRendering.themed(raw, iconPx, accent, shape))
     }
 
-    private fun render(d: Drawable, size: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        d.setBounds(0, 0, size, size)
-        d.draw(c)
-        return bmp
+    private fun withProfileBadge(entry: AppEntry, bitmap: Bitmap): Bitmap {
+        if (entry.profile == Profile.PERSONAL) return bitmap
+        val user = userFor(entry.userSerial) ?: return bitmap
+        // Apply the badge after the mask so it stays visible beyond the icon's outline.
+        return runCatching {
+            val badged = ctx.packageManager.getUserBadgedIcon(BitmapDrawable(ctx.resources, bitmap), user)
+            render(badged, iconPx)
+        }.getOrDefault(bitmap)
     }
+
+    private fun render(drawable: Drawable, size: Int): Bitmap = IconRendering.render(drawable, size)
 
     private fun forgetIcons(pkg: String) {
         val prefix = pkg.replace(Regex("[^A-Za-z0-9._-]"), "_") + "_"
@@ -388,4 +373,9 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
         private const val TAG = "AppRepository"
         fun keyOf(pkg: String, cls: String, serial: Long) = "$pkg/$cls#$serial"
     }
+}
+
+internal fun appIconCacheKey(key: String, style: IconStyle, accent: Int, shape: IconShape): String {
+    val variant = "${style.name}|${shape.name}"
+    return if (style == IconStyle.THEMED) "$variant|$accent|$key" else "$variant|$key"
 }

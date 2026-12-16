@@ -158,7 +158,7 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
     )
     val accent = Color(data.settings.accent.toInt())
 
-    LauncherTheme(accent, iconSizePercent = data.settings.iconSizePercent) {
+    LauncherTheme(accent, iconSizePercent = data.settings.iconSizePercent, iconShape = data.settings.iconShape) {
         val onPhoto = background.kind != BackgroundKind.BLACK
         val appMap = remember(apps) { apps.associateBy { it.key } }
         val smart = rememberSmart(now, media, battery, data.settings.searchCalendar && dev.bags156.launcher.search.Providers.hasCalendar(context))

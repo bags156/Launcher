@@ -138,7 +138,7 @@ class MainActivity : ComponentActivity() {
             val s = app.store.data.settings
             val sorted = list.filter { it.key !in app.store.data.hidden }
                 .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { app.store.data.labelOf(it.key, it.label) })
-            app.apps.prewarm(sorted, s.iconStyle, s.accent.toInt())
+            app.apps.prewarm(sorted, s.iconStyle, s.accent.toInt(), shape = s.iconShape)
         }
 
         // First run: fill the dock with the phone, messages, browser and camera you already use.
