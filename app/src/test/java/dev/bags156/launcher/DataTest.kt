@@ -13,6 +13,7 @@ import dev.bags156.launcher.data.DrawerFavorites
 import dev.bags156.launcher.data.Settings
 import dev.bags156.launcher.data.ClockStyle
 import dev.bags156.launcher.data.FrequentRow
+import dev.bags156.launcher.data.Preset
 import dev.bags156.launcher.data.LauncherData
 import dev.bags156.launcher.data.Mode
 import dev.bags156.launcher.data.ModeResolver
@@ -58,6 +59,31 @@ class DataTest {
         assertEquals(data.manualAt, back.manualAt)
         assertEquals(data.frequent, back.frequent)
         assertEquals(data.drawerFavorites, back.drawerFavorites)
+    }
+
+    @Test fun presetFindsAppsByNameThenPackage() {
+        val apps = listOf(
+            Preset.App("mc", "Message Center", "dev.bags156.messages"),
+            Preset.App("cam", "Camera", "com.oplus.camera"),
+            Preset.App("cam2", "Camera", "com.oplus.camera", mainProfile = false),
+            Preset.App("store", "Google Play Store", "com.android.vending"),
+            Preset.App("ph", "Phone", "com.android.dialer"),
+            Preset.App("auth", "Authenticator", "com.google.android.apps.authenticator2"),
+            Preset.App("amz", "Amazon Shopping", "com.amazon.mShop.android.shopping"),
+            Preset.App("settings", "Settings", "com.android.settings"),
+            Preset.App("site", "Site settings", "x"),
+        )
+        val wants = listOf(
+            Preset.Want("Message Ce", prefix = true), Preset.Want("Camera"), Preset.Want("Play Store", false, "com.android.vending"),
+            Preset.Want("Phone"), Preset.Want("Weather"), Preset.Want("Authentica", true), Preset.Want("Amazon Sh", true), Preset.Want("Settings"),
+        )
+        // Cut-short names match by their start; the main profile's Camera wins; Play Store is found by
+        // package though its name differs; Weather isn't installed and is skipped; "Settings" is exact.
+        assertEquals(listOf("mc", "cam", "store", "ph", "auth", "amz", "settings"), Preset.resolve(wants, apps))
+        // A name you gave an app in the launcher counts too.
+        assertEquals(listOf("site"), Preset.resolve(listOf(Preset.Want("Chooser")), apps, mapOf("site" to "Chooser")))
+        assertEquals(35, Preset.favorites.size)
+        assertEquals(10, Preset.home.size)
     }
 
     @Test fun theDefaultThinClockBecomesGlassOthersStay() {

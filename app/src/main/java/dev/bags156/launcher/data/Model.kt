@@ -71,7 +71,7 @@ data class Settings(
     val accentFromPhoto: Boolean = false,
     val clockStyle: ClockStyle = ClockStyle.GLASS,
     val iconStyle: IconStyle = IconStyle.ORIGINAL,
-    val columns: Int = 4,
+    val columns: Int = 5,
     val showLabels: Boolean = true,
     val showStatusBar: Boolean = true,
     /** Off by default: the dock's search button opens the drawer with the keyboard instead. */
@@ -95,6 +95,10 @@ data class Settings(
     val favoritesAutoFill: Boolean = true,
     /** A to Z in the drawer as an index: one app per line, letters in the margin. Off: a grid. */
     val drawerList: Boolean = true,
+    /** The drawer's search bar at the top, as in Kvaesitso. Off: at the bottom, under your thumb. */
+    val drawerSearchTop: Boolean = true,
+    /** Names under the apps on the home screen. */
+    val homeLabels: Boolean = false,
 )
 
 data class LauncherData(
@@ -114,6 +118,8 @@ data class LauncherData(
     val frequent: List<String> = emptyList(),
     /** Apps you put in the drawer's favorites, in order. Separate from the home screen's pinned apps. */
     val drawerFavorites: List<String> = emptyList(),
+    /** The last version of Preset applied, so it's applied once. */
+    val presetVersion: Int = 0,
 ) {
     fun mode(id: String): Mode? = modes.firstOrNull { it.id == id }
     /** A minimal mode with no apps of its own shows the first mode's. */
@@ -297,7 +303,7 @@ fun Settings.toJson(): JSONObject = JSONObject()
     .put("glassHint", glassHint)
     .put("pinnedRows", pinnedRows).put("frequentRow", frequentRow)
     .put("favoriteRows", favoriteRows).put("favoritesAutoFill", favoritesAutoFill)
-    .put("drawerList", drawerList)
+    .put("drawerList", drawerList).put("drawerSearchTop", drawerSearchTop).put("homeLabels", homeLabels)
 
 fun settingsFromJson(o: JSONObject?): Settings {
     if (o == null) return Settings()
@@ -340,6 +346,8 @@ fun settingsFromJson(o: JSONObject?): Settings {
         favoriteRows = o.optInt("favoriteRows", d.favoriteRows).coerceIn(1, 6),
         favoritesAutoFill = o.optBoolean("favoritesAutoFill", d.favoritesAutoFill),
         drawerList = o.optBoolean("drawerList", d.drawerList),
+        drawerSearchTop = o.optBoolean("drawerSearchTop", d.drawerSearchTop),
+        homeLabels = o.optBoolean("homeLabels", d.homeLabels),
     )
 }
 
@@ -357,6 +365,7 @@ fun LauncherData.toJson(): JSONObject = JSONObject()
     .put("manualAt", manualAt)
     .put("frequent", frequent.toJsonArray())
     .put("drawerFavorites", drawerFavorites.toJsonArray())
+    .put("presetVersion", presetVersion)
 
 /**
  * 2: the keyboard no longer opens with every swipe into the drawer (0.2.0).
@@ -404,6 +413,7 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
         manualAt = o.optLong("manualAt", 0L),
         frequent = o.optJSONArray("frequent").strings(),
         drawerFavorites = o.optJSONArray("drawerFavorites").strings(),
+        presetVersion = o.optInt("presetVersion", 0),
     )
 }
 

@@ -27,6 +27,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.bags156.launcher.data.AppEntry
 import dev.bags156.launcher.data.BackgroundKind
 import dev.bags156.launcher.data.Block
+import dev.bags156.launcher.data.Preset
 import dev.bags156.launcher.data.Background
 import dev.bags156.launcher.system.Backgrounds
 import dev.bags156.launcher.data.BlockType
@@ -106,6 +107,27 @@ class MainActivity : ComponentActivity() {
                         controller.hide(WindowInsetsCompat.Type.statusBars())
                     }
                 }
+            }
+        }
+
+        // Will's apps from Kvaesitso, set up once: two pinned rows on home, all of them as drawer favorites.
+        lifecycleScope.launch {
+            val list = app.apps.apps.first { it.isNotEmpty() }
+            if (app.store.data.presetVersion >= Preset.VERSION) return@launch
+            val installed = list.map { Preset.App(it.key, it.label, it.pkg, it.profile == Profile.PERSONAL) }
+            val renames = app.store.data.renames
+            val home = Preset.resolve(Preset.home, installed, renames)
+            val favorites = Preset.resolve(Preset.favorites, installed, renames)
+            app.store.update { d ->
+                if (d.presetVersion >= Preset.VERSION) d
+                else if (home.size < 3) d.copy(presetVersion = Preset.VERSION)
+                else d.copy(
+                    presetVersion = Preset.VERSION,
+                    dockSeeded = true,
+                    settings = d.settings.copy(columns = 5, pinnedRows = 2, favoriteRows = 7),
+                    modes = d.modes.mapIndexed { i, m -> if (i == 0) m.copy(dock = home) else m },
+                    drawerFavorites = favorites,
+                )
             }
         }
 
@@ -281,6 +303,7 @@ object Demo {
                 usage = used.mapIndexed { i, k -> k to (30 - i * 4) }.toMap() + (dock.firstOrNull()?.let { mapOf(it to 50) } ?: emptyMap()),
                 frequent = emptyList(),
                 drawerFavorites = others.drop(8).take(3),
+                presetVersion = Preset.VERSION,
                 tags = buildMap {
                     listOfNotNull(key("com.google.android.gm"), key("com.google.android.calendar"), key("com.google.android.apps.docs"))
                         .forEach { put(it, setOf("Work")) }

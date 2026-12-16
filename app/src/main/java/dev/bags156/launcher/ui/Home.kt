@@ -862,8 +862,8 @@ private fun AppRows(env: HomeEnv, ui: UiState, actions: Actions, dragOpen: Modif
     val editing = env.editing
     val rows = if (editing) env.settings.pinnedRows else (pinned.size + cols - 1) / cols
     if (rows == 0 && frequent.isEmpty()) return
-    val iconSize = if (cols >= 5) 50.dp else 56.dp
-    val labels = env.settings.showLabels
+    val iconSize = if (cols >= 5) 48.dp else 54.dp
+    val labels = env.settings.homeLabels
     val slots = remember { mutableStateMapOf<Int, Rect>() }
     var dragKey by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }

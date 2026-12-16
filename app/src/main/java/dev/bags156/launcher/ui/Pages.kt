@@ -265,6 +265,9 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
                 StepButton(Glyph.plus, "More rows") { actions.store.updateSettings { it.copy(pinnedRows = (it.pinnedRows + 1).coerceAtMost(3)) } }
             }
         }
+        SettingRow("Names under home apps", null) {
+            Toggle(s.homeLabels, { v -> actions.store.updateSettings { it.copy(homeLabels = v) } }, "Names under home apps")
+        }
         SettingRow("Most-used row", "Your top apps under the pinned ones. Changes only while the screen is off.") {
             Toggle(s.frequentRow, { v -> actions.store.updateSettings { it.copy(frequentRow = v) } }, "Most-used row")
         }
@@ -286,6 +289,9 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
 
         Spacer(Modifier.height(22.dp))
         SectionLabel("Apps")
+        SettingRow("Search bar at the top", "Off: at the bottom of the drawer, under your thumb") {
+            Toggle(s.drawerSearchTop, { v -> actions.store.updateSettings { it.copy(drawerSearchTop = v) } }, "Search bar at the top")
+        }
         SettingRow("A to Z as a list", "One app per line with letters in the margin. Off: a grid.") {
             Toggle(s.drawerList, { v -> actions.store.updateSettings { it.copy(drawerList = v) } }, "A to Z as a list")
         }
