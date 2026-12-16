@@ -18,8 +18,12 @@ What the research behind this launcher settled on, so later changes keep the sam
    never shadows. Over your photo, every surface is frosted glass: a small pre-blurred copy of the
    photo drawn behind it, a dark tint and a light top edge, so it costs nothing per frame. Text on
    a photo gets a soft shadow. One accent, used sparingly, taken from the photo when there is one.
-5. **Type leads.** Inter with tabular figures, a big extra-light clock, small spaced capitals for
-   labels. Icons are line drawings at the text's stroke weight.
+5. **One bold thing: the glass clock.** The time is set in Bricolage Grotesque, narrow and extra
+   bold, and every letter is a window of frosted glass cut from your photo: brightened, lit from
+   above, a thin light edge, a soft shadow beneath. Everything around it stays quiet. Bricolage
+   (600 and 300) also carries page titles, the date, the minimal look and the drawer's index
+   letters; Inter carries everyday text. Section names are sentence case, never spaced capitals.
+   Icons are line drawings at the text's stroke weight.
 6. **Search is the fastest path.** The search bar under your apps opens the drawer with the keyboard;
    a swipe opens it to browse. The field sits at the bottom, under the thumb. Enter opens the top
    match, and search reaches past apps to everything on the phone (Kvaesitso).

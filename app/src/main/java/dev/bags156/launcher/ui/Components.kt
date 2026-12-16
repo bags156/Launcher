@@ -146,7 +146,7 @@ fun Card(
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     val onPhoto = LocalOnPhoto.current
-    Text(text.uppercase(), style = Type.label.copy(color = if (onPhoto) Ink.Text2 else Ink.Faint).onPhoto(onPhoto),
+    Text(text, style = Type.label.copy(color = if (onPhoto) Ink.Text2 else Ink.Faint).onPhoto(onPhoto),
         modifier = modifier.padding(start = 4.dp, bottom = 10.dp))
 }
 

@@ -10,6 +10,8 @@ import dev.bags156.launcher.data.BlockType
 import dev.bags156.launcher.data.Gesture
 import dev.bags156.launcher.data.GestureAction
 import dev.bags156.launcher.data.DrawerFavorites
+import dev.bags156.launcher.data.Settings
+import dev.bags156.launcher.data.ClockStyle
 import dev.bags156.launcher.data.FrequentRow
 import dev.bags156.launcher.data.LauncherData
 import dev.bags156.launcher.data.Mode
@@ -44,7 +46,7 @@ class DataTest {
             frequent = listOf("a/b#0", "c/d#0"),
             drawerFavorites = listOf("c/d#0", "a/b#0"),
         ).let { it.copy(settings = it.settings.copy(name = "Will", columns = 5, glassHint = true, keyboardOnOpen = true,
-            pinnedRows = 3, frequentRow = false, favoriteRows = 5, favoritesAutoFill = false,
+            pinnedRows = 3, frequentRow = false, favoriteRows = 5, favoritesAutoFill = false, drawerList = false,
             gestures = it.settings.gestures + (Gesture.SWIPE_DOWN to GestureAction(ActionKind.DRAWER)))) }
         val back = launcherDataFromJson(JSONObject(data.toJson().toString()))
         assertEquals(data.settings, back.settings)
@@ -56,6 +58,15 @@ class DataTest {
         assertEquals(data.manualAt, back.manualAt)
         assertEquals(data.frequent, back.frequent)
         assertEquals(data.drawerFavorites, back.drawerFavorites)
+    }
+
+    @Test fun theDefaultThinClockBecomesGlassOthersStay() {
+        fun load(style: ClockStyle, format: Int) = launcherDataFromJson(JSONObject(
+            LauncherData(settings = Settings(clockStyle = style)).toJson().put("format", format).toString())).settings.clockStyle
+        assertEquals(ClockStyle.GLASS, load(ClockStyle.THIN, 3))
+        assertEquals(ClockStyle.MONO, load(ClockStyle.MONO, 3))
+        assertEquals(ClockStyle.THIN, load(ClockStyle.THIN, 4))
+        assertEquals(ClockStyle.GLASS, Settings().clockStyle)
     }
 
     @Test fun drawerFavoritesAreYoursThenOftenUsedAppsNotOnHome() {

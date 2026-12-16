@@ -50,13 +50,28 @@ val Inter = FontFamily(
 
 val Mono = FontFamily(Font(R.font.jetbrains_mono_300, FontWeight.Light))
 
+/**
+ * Bricolage Grotesque (OFL): the launcher's own voice for big type, titles and the minimal look.
+ * Static cuts made from the variable font: 300 and 600 at display size, and a narrow 800 for the clock.
+ */
+val Display = FontFamily(
+    Font(R.font.display_300, FontWeight.Light),
+    Font(R.font.display_600, FontWeight.SemiBold),
+)
+val ClockFont = FontFamily(Font(R.font.display_clock, FontWeight.ExtraBold))
+
 object Type {
     val body = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Normal, fontSize = 15.sp, color = Ink.Text, fontFeatureSettings = "tnum")
     val small = body.copy(fontSize = 13.sp, color = Ink.Muted)
     val tiny = body.copy(fontSize = 12.sp, color = Ink.Muted)
-    val label = body.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp, color = Ink.Faint)
+    /** Section names: sentence case, a step quieter than body text. */
+    val label = body.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Ink.Faint)
     val title = body.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium)
-    val heading = body.copy(fontSize = 28.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.3).sp)
+    val heading = TextStyle(fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, lineHeight = 36.sp,
+        letterSpacing = (-0.6).sp, color = Ink.Text)
+    /** The date under the clock, page titles' little sibling. */
+    val dateline = TextStyle(fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 24.sp,
+        letterSpacing = (-0.2).sp, color = Ink.Text)
     val big = body.copy(fontSize = 40.sp, fontWeight = FontWeight.Light, letterSpacing = (-1).sp)
 }
 

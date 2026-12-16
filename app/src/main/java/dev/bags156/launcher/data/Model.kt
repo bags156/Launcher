@@ -8,7 +8,7 @@ import org.json.JSONObject
  * Every field has a default so older files and backups keep loading after the format grows.
  */
 
-enum class ClockStyle { THIN, MONO, WORDS, STACKED }
+enum class ClockStyle { GLASS, THIN, MONO, WORDS, STACKED }
 enum class IconStyle { ORIGINAL, THEMED, LETTERS }
 enum class BlockType { CLOCK, APPS, NOTE, WIDGET, MEDIA, CALENDAR, FREQUENT }
 enum class BlockSize { HALF, FULL }
@@ -69,7 +69,7 @@ data class Settings(
     val name: String = "",
     val accent: Long = 0xFF8AB4FF,
     val accentFromPhoto: Boolean = false,
-    val clockStyle: ClockStyle = ClockStyle.THIN,
+    val clockStyle: ClockStyle = ClockStyle.GLASS,
     val iconStyle: IconStyle = IconStyle.ORIGINAL,
     val columns: Int = 4,
     val showLabels: Boolean = true,
@@ -93,6 +93,8 @@ data class Settings(
     val favoriteRows: Int = 4,
     /** Empty favorite spots fill with apps you use often that aren't already on the home screen. */
     val favoritesAutoFill: Boolean = true,
+    /** A to Z in the drawer as an index: one app per line, letters in the margin. Off: a grid. */
+    val drawerList: Boolean = true,
 )
 
 data class LauncherData(
@@ -295,6 +297,7 @@ fun Settings.toJson(): JSONObject = JSONObject()
     .put("glassHint", glassHint)
     .put("pinnedRows", pinnedRows).put("frequentRow", frequentRow)
     .put("favoriteRows", favoriteRows).put("favoritesAutoFill", favoritesAutoFill)
+    .put("drawerList", drawerList)
 
 fun settingsFromJson(o: JSONObject?): Settings {
     if (o == null) return Settings()
@@ -336,6 +339,7 @@ fun settingsFromJson(o: JSONObject?): Settings {
         frequentRow = o.optBoolean("frequentRow", d.frequentRow),
         favoriteRows = o.optInt("favoriteRows", d.favoriteRows).coerceIn(1, 6),
         favoritesAutoFill = o.optBoolean("favoritesAutoFill", d.favoritesAutoFill),
+        drawerList = o.optBoolean("drawerList", d.drawerList),
     )
 }
 
@@ -358,8 +362,9 @@ fun LauncherData.toJson(): JSONObject = JSONObject()
  * 2: the keyboard no longer opens with every swipe into the drawer (0.2.0).
  * 3: apps pinned in rows at the bottom; the most-used row replaces Frequent blocks; a Quiet mode
  *    goes minimal with Do Not Disturb (0.3.0).
+ * 4: the glass clock replaces the thin one as the default (0.4.0).
  */
-const val FORMAT = 3
+const val FORMAT = 4
 
 fun launcherDataFromJson(o: JSONObject): LauncherData {
     val format = o.optInt("format", 1)
@@ -385,7 +390,9 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
     val lastUsed = mutableMapOf<String, Long>()
     obj("lastUsed")?.let { u -> u.keys().forEach { k -> lastUsed[k] = u.optLong(k) } }
     return LauncherData(
-        settings = settingsFromJson(obj("settings")).let { if (format < 2) it.copy(keyboardOnOpen = false) else it },
+        settings = settingsFromJson(obj("settings"))
+            .let { if (format < 2) it.copy(keyboardOnOpen = false) else it }
+            .let { if (format < 4 && it.clockStyle == ClockStyle.THIN) it.copy(clockStyle = ClockStyle.GLASS) else it },
         modes = modes,
         manualMode = o.optString("manualMode"),
         hidden = o.optJSONArray("hidden").strings().toSet(),

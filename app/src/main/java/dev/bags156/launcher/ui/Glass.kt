@@ -43,7 +43,12 @@ val LocalOnPhoto = staticCompositionLocalOf { false }
 private val glassEdge = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f)))
 
 /** Draws the slice of the frosted photo that lies under a surface at [pos] (window coordinates). */
-fun DrawScope.drawFrosted(b: Backdrop, pos: Offset) {
+fun DrawScope.drawFrosted(
+    b: Backdrop,
+    pos: Offset,
+    blendMode: androidx.compose.ui.graphics.BlendMode = androidx.compose.ui.graphics.DrawScope.DefaultBlendMode,
+    colorFilter: androidx.compose.ui.graphics.ColorFilter? = null,
+) {
     val img = b.frosted
     val scale = max(b.screenW / img.width, b.screenH / img.height)
     val offX = (b.screenW - img.width * scale) / 2f
@@ -57,6 +62,8 @@ fun DrawScope.drawFrosted(b: Backdrop, pos: Offset) {
         srcOffset = IntOffset(sx.roundToInt(), sy.roundToInt()),
         srcSize = IntSize(srcW.roundToInt().coerceAtLeast(1), srcH.roundToInt().coerceAtLeast(1)),
         dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+        colorFilter = colorFilter,
+        blendMode = blendMode,
         filterQuality = FilterQuality.Low,
     )
 }
@@ -77,8 +84,9 @@ fun Modifier.glass(shape: Shape, weight: Float = 1f, solid: Color = Ink.Surface,
             .clip(shape)
         m = if (b != null) m.drawBehind {
             drawFrosted(b, pos)
-            drawRect(Color.Black.copy(alpha = ((0.12f + b.dim * 0.45f) * weight).coerceAtMost(0.85f)))
-            drawRect(Color.White.copy(alpha = 0.05f))
+            drawRect(Color.Black.copy(alpha = ((0.10f + b.dim * 0.40f) * weight).coerceAtMost(0.85f)))
+            // Lit from above, like the glass clock.
+            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.White.copy(alpha = 0.10f), 0.6f to Color.White.copy(alpha = 0.02f)))
         } else m.background(if (onPhoto) Color.Black.copy(alpha = (0.42f * weight).coerceAtMost(0.85f)) else solid)
         if (edge) {
             m = when {

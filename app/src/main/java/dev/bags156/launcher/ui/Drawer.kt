@@ -85,6 +85,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.layout.boundsInWindow
 import dev.bags156.launcher.data.FrequentRow
 import dev.bags156.launcher.data.DrawerFavorites
 import androidx.compose.runtime.rememberUpdatedState
@@ -340,11 +342,13 @@ private fun AllApps(
         }
         out
     }
-    // Index of each section header in the grid, for the letter scrubber.
-    val headerIndex = remember(sections) {
+    // A to Z as an index (one app per line, the letter in the margin) or as a grid with letter rows.
+    val asList = data.settings.drawerList && !mode.minimal
+    // Index of each section's first item in the grid, for the letter scrubber.
+    val headerIndex = remember(sections, asList) {
         var i = 0
         val map = LinkedHashMap<String, Int>()
-        sections.forEach { s -> map[s.key] = i; i += 1 + s.apps.size }
+        sections.forEach { s -> map[s.key] = i; i += (if (asList) 0 else 1) + s.apps.size }
         map
     }
     // The minimal look lists names only, one per line.
@@ -378,7 +382,7 @@ private fun AllApps(
             columns = GridCells.Fixed(if (textOnly) 1 else columns),
             state = grid,
             contentPadding = PaddingValues(start = if (textOnly) 20.dp else 12.dp, end = 34.dp, top = 14.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(if (textOnly) 2.dp else 18.dp),
+            verticalArrangement = Arrangement.spacedBy(if (textOnly || asList) 0.dp else 18.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(connection)
@@ -418,7 +422,7 @@ private fun AllApps(
             }
             if (tag != null) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "tagLabel") {
-                    Text(tag.uppercase(), style = Type.label.copy(color = if (onPhoto) Ink.Muted else Ink.Ghost),
+                    Text(tag, style = Type.label.copy(color = if (onPhoto) Ink.Muted else Ink.Ghost),
                         modifier = Modifier.padding(start = 10.dp, top = 6.dp))
                 }
                 tagged.forEach { app ->
@@ -431,7 +435,7 @@ private fun AllApps(
                 if (favorites.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "favLabel") {
                         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("FAVORITES", style = Type.label.copy(color = if (onPhoto) Ink.Text2 else Ink.Faint), modifier = Modifier.weight(1f))
+                            Text("Favorites", style = Type.label.copy(color = if (onPhoto) Ink.Text2 else Ink.Faint), modifier = Modifier.weight(1f))
                             Text("Edit", style = Type.small.copy(color = accent, fontWeight = FontWeight.Medium),
                                 modifier = Modifier.semantics { contentDescription = "Edit favorites" }
                                     .tap(label = "Edit favorites") { ui.sheet = Sheet.PickApps(PickPurpose.DrawerFavorites) })
@@ -449,7 +453,13 @@ private fun AllApps(
                         }
                     }
                 }
-                sections.forEach { section ->
+                if (asList) sections.forEach { section ->
+                    section.apps.forEachIndexed { i, app ->
+                        item(span = { GridItemSpan(maxLineSpan) }, key = app.key) {
+                            IndexRow(app, if (i == 0) section.label else null, data, dots, ui, actions, progress, Modifier.animateItem())
+                        }
+                    }
+                } else sections.forEach { section ->
                     item(span = { GridItemSpan(maxLineSpan) }, key = "h_" + section.key) {
                         Text(section.label, style = Type.label.copy(color = if (onPhoto) Ink.Muted else Ink.Ghost),
                             modifier = Modifier.padding(start = 10.dp, top = 6.dp))
@@ -669,6 +679,59 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.awa
     return result == null
 }
 
+/**
+ * One line of the A to Z index: the letter in the margin on the first app of each letter, then the
+ * icon and the name. Tap opens, long-press for the menu.
+ */
+@Composable
+private fun IndexRow(
+    app: AppEntry,
+    letter: String?,
+    data: LauncherData,
+    dots: Set<String>,
+    ui: UiState,
+    actions: Actions,
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val label = data.labelOf(app.key, app.label)
+    val onPhoto = LocalOnPhoto.current
+    val accent = LocalAccent.current
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = (progress() * 1.6f - 0.4f).coerceIn(0f, 1f) }
+            .padding(top = if (letter != null) 10.dp else 0.dp)
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .clip(RoundedCornerShape(16.dp))
+            .semantics { contentDescription = label }
+            .tap(onLongClick = { ui.sheet = Sheet.AppMenu(app.key) }, label = label) { actions.launch(app, bounds) }
+            .padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(44.dp), contentAlignment = Alignment.CenterStart) {
+            if (letter != null) Text(
+                letter,
+                style = TextStyle(fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = if (onPhoto) Ink.Text2 else Ink.Muted)
+                    .onPhoto(onPhoto),
+                modifier = Modifier.padding(start = 6.dp),
+            )
+        }
+        Box {
+            AppIcon(app, label, 42.dp, data.settings.iconStyle, showLabel = false, dot = false, onLongClick = { ui.sheet = Sheet.AppMenu(app.key) }) { b ->
+                actions.launch(app, b)
+            }
+        }
+        Spacer(Modifier.width(16.dp))
+        Text(label, style = Type.body.copy(fontSize = 16.sp, color = Ink.Text).onPhoto(onPhoto), maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (data.settings.notificationDots && app.pkg in dots) {
+            Box(Modifier.padding(end = 8.dp).size(8.dp).clip(CircleShape).background(accent))
+        }
+    }
+}
+
 /** One app in the minimal drawer: its name, nothing else. */
 @Composable
 private fun DrawerName(app: AppEntry, data: LauncherData, ui: UiState, actions: Actions, progress: () -> Float, modifier: Modifier = Modifier) {
@@ -849,7 +912,7 @@ private fun actionText(a: QuickAction): Pair<String, String> = when (a) {
 
 @Composable
 private fun ResultLabel(text: String) {
-    Text(text.uppercase(), style = Type.label, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
+    Text(text, style = Type.label, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
 }
 
 @Composable
