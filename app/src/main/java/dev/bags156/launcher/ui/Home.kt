@@ -199,7 +199,8 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
                         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (pair != null) background.dim / 100f else lastDim)))
                         if (p > 0.001f) {
                             Image(shownPair.second, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = p })
-                            Box(Modifier.fillMaxSize().graphicsLayer { alpha = p }.background(Color.Black.copy(alpha = 0.40f)))
+                            // Dark enough that white text reads even over a bright sky.
+                            Box(Modifier.fillMaxSize().graphicsLayer { alpha = p }.background(Color.Black.copy(alpha = 0.52f)))
                         }
                     }
                 }

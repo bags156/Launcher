@@ -947,7 +947,10 @@ private fun actionText(a: QuickAction): Pair<String, String> = when (a) {
 
 @Composable
 private fun ResultLabel(text: String) {
-    Text(text, style = Type.label, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
+    // Readable over bright photos too: lighter text with the photo shadow.
+    val onPhoto = LocalOnPhoto.current
+    Text(text, style = Type.label.copy(color = if (onPhoto) Ink.Text2 else Ink.Faint).onPhoto(onPhoto),
+        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
 }
 
 @Composable
