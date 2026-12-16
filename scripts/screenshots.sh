@@ -284,6 +284,55 @@ shoot 23-mode-menu 3
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout.txt" 2>&1 || true
 
+# Sideways across the app rows: next mode, then back to automatic.
+demo --es screen home
+sleep 2
+adb shell input swipe $((W * 85 / 100)) $((H * 80 / 100)) $((W * 15 / 100)) $((H * 80 / 100)) 300
+shoot 27-rows-swipe-left 2
+adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout-after-rows-left.txt" 2>&1 || true
+adb shell input swipe $((W * 15 / 100)) $((H * 80 / 100)) $((W * 85 / 100)) $((H * 80 / 100)) 300
+shoot 27b-rows-swipe-right 2
+adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout-after-rows-right.txt" 2>&1 || true
+
+# Tap the clock: alarms. Tap the date: calendar.
+demo --es screen home
+sleep 2
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+adb shell cat /sdcard/ui.xml > ui.xml
+SPOTS=$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+try:
+    nodes = list(ET.parse("ui.xml").iter("node"))
+except ET.ParseError:
+    nodes = []
+clock = date = ""
+for n in nodes:
+    t, d = n.get("text") or "", n.get("content-desc") or ""
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+    c = f"{(x1 + x2) // 2} {(y1 + y2) // 2}"
+    if not clock and re.fullmatch(r"\d{1,2}:\d{2}", d): clock = c
+    if not date and re.fullmatch(r"[A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}", t): date = c
+print(f"{clock};{date}")
+PY
+)
+echo "clock and date: $SPOTS"
+CLOCK=${SPOTS%%;*}; DATE=${SPOTS##*;}
+if [ -n "$CLOCK" ]; then adb shell input tap $CLOCK; shoot 29-tap-clock 3; adb shell input keyevent KEYCODE_HOME; sleep 2; fi
+if [ -n "$DATE" ]; then adb shell input tap $DATE; shoot 29b-tap-date 3; adb shell input keyevent KEYCODE_HOME; sleep 2; fi
+
+# Swipe left set to Do Not Disturb: on (minimal look), then off again. (A swipe, because the
+# emulator's taps arrive too slowly to count as a double tap.)
+adb shell cmd notification allow_dnd "$PKG" || true
+demo --es screen home --es gesture SWIPE_LEFT=DND
+sleep 2
+adb shell input swipe $((W * 80 / 100)) $((H * 52 / 100)) $((W * 20 / 100)) $((H * 52 / 100)) 250
+shoot 28-gesture-dnd-on 3
+adb shell settings get global zen_mode > "$OUT/zen-after-first-swipe.txt" 2>&1 || true
+adb shell input swipe $((W * 80 / 100)) $((H * 52 / 100)) $((W * 20 / 100)) $((H * 52 / 100)) 250
+shoot 28b-gesture-dnd-off 3
+adb shell settings get global zen_mode > "$OUT/zen-after-second-swipe.txt" 2>&1 || true
+demo --es screen home --es gesture SWIPE_LEFT=NONE
+
 # Do Not Disturb: the home screen should morph to the minimal look, and back when it's off.
 demo --es screen home
 sleep 2

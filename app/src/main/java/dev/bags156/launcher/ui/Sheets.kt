@@ -578,6 +578,10 @@ fun gestureName(g: Gesture) = when (g) {
     Gesture.DOUBLE_TAP -> "Double tap"
     Gesture.SWIPE_LEFT -> "Swipe left"
     Gesture.SWIPE_RIGHT -> "Swipe right"
+    Gesture.ROWS_LEFT -> "Swipe left on your apps"
+    Gesture.ROWS_RIGHT -> "Swipe right on your apps"
+    Gesture.CLOCK_TAP -> "Tap the clock"
+    Gesture.DATE_TAP -> "Tap the date"
 }
 
 fun actionName(a: GestureAction, apps: List<AppEntry>, data: LauncherData): String = when (a.kind) {
@@ -590,6 +594,11 @@ fun actionName(a: GestureAction, apps: List<AppEntry>, data: LauncherData): Stri
     ActionKind.APP -> apps.firstOrNull { it.key == a.app }?.let { "Open " + data.labelOf(it.key, it.label) } ?: "Open an app"
     ActionKind.EDIT -> "Edit home screen"
     ActionKind.MODES -> "Switch mode"
+    ActionKind.DND -> "Do Not Disturb on or off"
+    ActionKind.MODE_NEXT -> "Next mode"
+    ActionKind.MODE_PREV -> "Previous mode"
+    ActionKind.ALARMS -> "Open alarms"
+    ActionKind.CALENDAR -> "Open calendar"
 }
 
 @Composable
@@ -599,7 +608,11 @@ private fun GesturePickSheet(gesture: Gesture, data: LauncherData, apps: List<Ap
     SheetTitle(gestureName(gesture))
     val choices = buildList {
         if (gesture == Gesture.SWIPE_UP || gesture == Gesture.SWIPE_DOWN) add(ActionKind.DRAWER)
-        addAll(listOf(ActionKind.NOTIFICATIONS, ActionKind.QUICK_SETTINGS, ActionKind.LOCK, ActionKind.MODES, ActionKind.EDIT, ActionKind.APP, ActionKind.NONE))
+        addAll(listOf(
+            ActionKind.NOTIFICATIONS, ActionKind.QUICK_SETTINGS, ActionKind.DND, ActionKind.LOCK,
+            ActionKind.MODE_NEXT, ActionKind.MODE_PREV, ActionKind.MODES, ActionKind.ALARMS, ActionKind.CALENDAR,
+            ActionKind.EDIT, ActionKind.APP, ActionKind.NONE,
+        ))
     }
     choices.forEach { kind ->
         val selected = current?.kind == kind

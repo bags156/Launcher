@@ -13,8 +13,8 @@ enum class IconStyle { ORIGINAL, THEMED, LETTERS }
 enum class BlockType { CLOCK, APPS, NOTE, WIDGET, MEDIA, CALENDAR, FREQUENT }
 enum class BlockSize { HALF, FULL }
 enum class AppsDisplay { ROW, GRID, FOLDER }
-enum class Gesture { SWIPE_UP, SWIPE_DOWN, DOUBLE_TAP, SWIPE_LEFT, SWIPE_RIGHT }
-enum class ActionKind { NONE, DRAWER, SEARCH, NOTIFICATIONS, QUICK_SETTINGS, LOCK, APP, EDIT, MODES }
+enum class Gesture { SWIPE_UP, SWIPE_DOWN, DOUBLE_TAP, SWIPE_LEFT, SWIPE_RIGHT, ROWS_LEFT, ROWS_RIGHT, CLOCK_TAP, DATE_TAP }
+enum class ActionKind { NONE, DRAWER, SEARCH, NOTIFICATIONS, QUICK_SETTINGS, LOCK, APP, EDIT, MODES, DND, MODE_NEXT, MODE_PREV, ALARMS, CALENDAR }
 enum class BackgroundKind { BLACK, PHOTO, WALLPAPER }
 enum class TriggerKind { MANUAL, TIME, BLUETOOTH, DND }
 
@@ -138,6 +138,12 @@ val DEFAULT_GESTURES: Map<Gesture, GestureAction> = mapOf(
     Gesture.DOUBLE_TAP to GestureAction(ActionKind.LOCK),
     Gesture.SWIPE_LEFT to GestureAction(ActionKind.NONE),
     Gesture.SWIPE_RIGHT to GestureAction(ActionKind.NONE),
+    // On the app rows: flip through your modes, like pages.
+    Gesture.ROWS_LEFT to GestureAction(ActionKind.MODE_NEXT),
+    Gesture.ROWS_RIGHT to GestureAction(ActionKind.MODE_PREV),
+    // Tapping the clock opens your alarms; tapping the date opens your calendar.
+    Gesture.CLOCK_TAP to GestureAction(ActionKind.ALARMS),
+    Gesture.DATE_TAP to GestureAction(ActionKind.CALENDAR),
 )
 
 val DEFAULT_WEB_SHORTCUTS: List<WebShortcut> = listOf(
