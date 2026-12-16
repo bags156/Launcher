@@ -284,6 +284,42 @@ shoot 23-mode-menu 3
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout.txt" 2>&1 || true
 
+# The minute turning on the glass clock: frames just before, during and after.
+demo --es screen home
+sleep 1
+SEC=$(adb shell date +%S | tr -d '\r')
+WAIT=$((59 - 10#$SEC))
+[ "$WAIT" -gt 0 ] && sleep $WAIT
+adb exec-out screencap -p > "$OUT/30a-minute-before.png"
+sleep 0.9
+adb exec-out screencap -p > "$OUT/30b-minute-turning.png"
+adb exec-out screencap -p > "$OUT/30c-minute-turning.png"
+sleep 1
+adb exec-out screencap -p > "$OUT/30d-minute-after.png"
+
+# Scroll the drawer down, close it, open it again: it should open at the top.
+demo --es screen drawer
+sleep 2
+adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 20 / 100)) 300
+sleep 1
+adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 20 / 100)) 300
+shoot 26c-drawer-scrolled 2
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell input swipe $((W / 2)) $((H * 60 / 100)) $((W / 2)) $((H * 25 / 100)) 300
+shoot 26d-drawer-reopened 3
+adb shell dumpsys input_method | grep -E "mInputShown|mIsInputViewShown" > "$OUT/keyboard-after-swipe.txt" 2>&1 || true
+adb shell input keyevent KEYCODE_HOME; sleep 2
+# Search from the home screen, open the top app with Enter, come back, then swipe: no keyboard.
+tap_text "Search"; sleep 2
+adb shell input text "set"; sleep 1
+adb shell input keyevent KEYCODE_ENTER; sleep 3
+adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell input swipe $((W / 2)) $((H * 60 / 100)) $((W / 2)) $((H * 25 / 100)) 300
+shoot 26e-swipe-after-search 3
+adb shell dumpsys input_method | grep -E "mInputShown|mIsInputViewShown" > "$OUT/keyboard-after-search-then-swipe.txt" 2>&1 || true
+adb shell input keyevent KEYCODE_HOME; sleep 2
+
 # Sideways across the app rows: next mode, then back to automatic.
 demo --es screen home
 sleep 2

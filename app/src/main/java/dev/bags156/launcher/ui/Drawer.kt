@@ -85,6 +85,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.layout.boundsInWindow
@@ -146,20 +148,36 @@ fun Drawer(
     val settings = data.settings
     val accent = LocalAccent.current
 
-    // The keyboard comes up when the drawer lands, if you opened it from the dock's search button
-    // (or turned on "Keyboard opens with the drawer").
+    // The keyboard comes up only when you asked for search: the search bar on the home screen (or
+    // "Keyboard opens with the drawer" in Settings). A swipe opens the drawer without it.
     // Only state reads here, so this recomposes the moment the spring lands.
     val settled = progress.value >= 0.999f && progress.target >= 1f
     LaunchedEffect(settled) {
-        if (settled && (settings.keyboardOnOpen || ui.searchWithKeyboard)) {
-            runCatching { focus.requestFocus() }
-            keyboard?.show()
+        if (settled) {
+            if (settings.keyboardOnOpen || ui.searchWithKeyboard) {
+                runCatching { focus.requestFocus() }
+                keyboard?.show()
+            } else {
+                // Nothing left focused from an earlier search can pull the keyboard back up.
+                focusManager.clearFocus()
+                keyboard?.hide()
+            }
+            ui.searchWithKeyboard = false
         }
         if (!settled && progress.target < 0.5f) {
             focusManager.clearFocus()
             keyboard?.hide()
             ui.searchWithKeyboard = false
         }
+    }
+    // Leaving for an app drops focus too, so coming back doesn't bring the keyboard with it.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) { focusManager.clearFocus(); keyboard?.hide() }
+        }
+        lifecycle.lifecycle.addObserver(observer)
+        onDispose { lifecycle.lifecycle.removeObserver(observer) }
     }
 
     val focusSet = mode.focusApps.toSet()
@@ -339,6 +357,13 @@ private fun AllApps(
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val columns = settings.columns
+    // The drawer stays built between opens, so its place would stick. Every time it closes, it goes
+    // back to the top, so the next swipe always opens on your favorites.
+    LaunchedEffect(grid) {
+        snapshotFlow { progress() <= 0.001f }
+            .distinctUntilChanged()
+            .collect { closed -> if (closed && (grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0)) grid.scrollToItem(0) }
+    }
 
     // Section starts: letters for personal apps, then Work and Private.
     data class Section(val key: String, val label: String, val apps: List<AppEntry>)

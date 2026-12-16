@@ -378,8 +378,9 @@ fun LauncherData.toJson(): JSONObject = JSONObject()
  * 3: apps pinned in rows at the bottom; the most-used row replaces Frequent blocks; a Quiet mode
  *    goes minimal with Do Not Disturb (0.3.0).
  * 4: the glass clock replaces the thin one as the default (0.4.0).
+ * 5: the keyboard comes up only from search, so "Keyboard opens with the drawer" is reset (0.4.3).
  */
-const val FORMAT = 4
+const val FORMAT = 5
 
 fun launcherDataFromJson(o: JSONObject): LauncherData {
     val format = o.optInt("format", 1)
@@ -407,7 +408,8 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
     return LauncherData(
         settings = settingsFromJson(obj("settings"))
             .let { if (format < 2) it.copy(keyboardOnOpen = false) else it }
-            .let { if (format < 4 && it.clockStyle == ClockStyle.THIN) it.copy(clockStyle = ClockStyle.GLASS) else it },
+            .let { if (format < 4 && it.clockStyle == ClockStyle.THIN) it.copy(clockStyle = ClockStyle.GLASS) else it }
+            .let { if (format < 5) it.copy(keyboardOnOpen = false) else it },
         modes = modes,
         manualMode = o.optString("manualMode"),
         hidden = o.optJSONArray("hidden").strings().toSet(),

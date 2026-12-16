@@ -42,26 +42,34 @@ val LocalOnPhoto = staticCompositionLocalOf { false }
 
 private val glassEdge = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f)))
 
-/** Draws the slice of the frosted photo that lies under a surface at [pos] (window coordinates). */
+/**
+ * Draws the slice of the frosted photo that lies under a surface at [pos] (window coordinates).
+ * [area] is the part of the surface to cover, in its own coordinates (all of it by default).
+ */
 fun DrawScope.drawFrosted(
     b: Backdrop,
     pos: Offset,
     blendMode: androidx.compose.ui.graphics.BlendMode = androidx.compose.ui.graphics.BlendMode.SrcOver,
     colorFilter: androidx.compose.ui.graphics.ColorFilter? = null,
+    alpha: Float = 1f,
+    area: androidx.compose.ui.geometry.Rect = androidx.compose.ui.geometry.Rect(Offset.Zero, size),
 ) {
+    if (area.width < 1f || area.height < 1f) return
     val img = b.frosted
     val scale = max(b.screenW / img.width, b.screenH / img.height)
     val offX = (b.screenW - img.width * scale) / 2f
     val offY = (b.screenH - img.height * scale) / 2f
-    val srcW = (size.width / scale).coerceIn(1f, img.width.toFloat())
-    val srcH = (size.height / scale).coerceIn(1f, img.height.toFloat())
-    val sx = ((pos.x - offX) / scale).coerceIn(0f, img.width - srcW)
-    val sy = ((pos.y - offY) / scale).coerceIn(0f, img.height - srcH)
+    val srcW = (area.width / scale).coerceIn(1f, img.width.toFloat())
+    val srcH = (area.height / scale).coerceIn(1f, img.height.toFloat())
+    val sx = ((pos.x + area.left - offX) / scale).coerceIn(0f, img.width - srcW)
+    val sy = ((pos.y + area.top - offY) / scale).coerceIn(0f, img.height - srcH)
     drawImage(
         img,
         srcOffset = IntOffset(sx.roundToInt(), sy.roundToInt()),
         srcSize = IntSize(srcW.roundToInt().coerceAtLeast(1), srcH.roundToInt().coerceAtLeast(1)),
-        dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+        dstOffset = IntOffset(area.left.roundToInt(), area.top.roundToInt()),
+        dstSize = IntSize(area.width.roundToInt(), area.height.roundToInt()),
+        alpha = alpha,
         colorFilter = colorFilter,
         blendMode = blendMode,
         filterQuality = FilterQuality.Low,
