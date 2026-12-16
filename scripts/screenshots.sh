@@ -60,7 +60,7 @@ PY
 set_icon_size() {
   demo --es screen look
   sleep 2
-  local slider="" sx sy ex mid
+  local slider="" sx sy ex
   for attempt in 1 2 3 4 5 6; do
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
     adb shell cat /sdcard/ui.xml > "$OUT/icon-size-ui.txt"
@@ -70,7 +70,9 @@ for node in ET.parse(sys.argv[1]).iter("node"):
     if "Icon size" in (node.get("content-desc") or ""):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
         if y2 - y1 >= 80 and x2 > x1:
-            print(x1 + 1, (y1 + y2) // 2, x2 - 1)
+            # Accessibility bounds extend past the track; tap safely inside each end.
+            inset = (x2 - x1) // 16
+            print(x1 + inset, (y1 + y2) // 2, x2 - inset)
             break
 PY
 )
@@ -84,12 +86,10 @@ PY
     exit 1
   fi
   read -r sx sy ex <<< "$slider"
-  mid=$(((sx + ex) / 2))
-  # Starting at a screen edge invokes Android's Back gesture instead of the slider.
   if [ "$1" -eq 60 ]; then
-    adb shell input swipe "$mid" "$sy" "$sx" "$sy" 500
+    adb shell input tap "$sx" "$sy"
   else
-    adb shell input swipe "$mid" "$sy" "$ex" "$sy" 500
+    adb shell input tap "$ex" "$sy"
   fi
   sleep 1
   adb shell "run-as $PKG cat files/launcher.json" > "$OUT/icon-size-after-slider.txt"
