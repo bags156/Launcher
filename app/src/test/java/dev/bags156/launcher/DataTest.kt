@@ -161,6 +161,8 @@ class DataTest {
         assertEquals(listOf("X", "Y"), FrequentRow.update(emptyList(), listOf("X", "Y"), 4))
         // A newly pinned app leaves the row and the next one fills the end.
         assertEquals(listOf("A", "C", "D"), FrequentRow.shown(listOf("A", "B", "C"), listOf("A", "C", "D"), setOf("B"), setOf("A", "B", "C", "D"), 3))
+        // An app hidden from the drawer leaves the row right away, not at the next screen-off.
+        assertEquals(listOf("A", "C", "D"), FrequentRow.shown(listOf("A", "K", "C"), listOf("A", "C", "D"), emptySet(), setOf("A", "C", "D", "K"), 3, hidden = setOf("K")))
         val data = LauncherData(usage = mapOf("a" to 3, "b" to 9, "h" to 20, "gone" to 50), hidden = setOf("h"))
         assertEquals(listOf("b", "a"), FrequentRow.ranking(data, emptySet(), setOf("a", "b", "h")))
     }
