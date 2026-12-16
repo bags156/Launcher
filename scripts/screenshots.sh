@@ -284,6 +284,18 @@ shoot 23-mode-menu 3
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout.txt" 2>&1 || true
 
+# Scroll the drawer down, close it, open it again: it should open at the top.
+demo --es screen drawer
+sleep 2
+adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 20 / 100)) 300
+sleep 1
+adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 20 / 100)) 300
+shoot 26c-drawer-scrolled 2
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell input swipe $((W / 2)) $((H * 60 / 100)) $((W / 2)) $((H * 25 / 100)) 300
+shoot 26d-drawer-reopened 3
+adb shell input keyevent KEYCODE_HOME; sleep 2
+
 # Sideways across the app rows: next mode, then back to automatic.
 demo --es screen home
 sleep 2

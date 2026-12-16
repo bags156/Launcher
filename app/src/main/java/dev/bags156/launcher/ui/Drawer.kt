@@ -85,6 +85,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.layout.boundsInWindow
@@ -339,6 +341,13 @@ private fun AllApps(
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val columns = settings.columns
+    // The drawer stays built between opens, so its place would stick. Every time it closes, it goes
+    // back to the top, so the next swipe always opens on your favorites.
+    LaunchedEffect(grid) {
+        snapshotFlow { progress() <= 0.001f }
+            .distinctUntilChanged()
+            .collect { closed -> if (closed && (grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 0)) grid.scrollToItem(0) }
+    }
 
     // Section starts: letters for personal apps, then Work and Private.
     data class Section(val key: String, val label: String, val apps: List<AppEntry>)
