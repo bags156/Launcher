@@ -60,7 +60,7 @@ PY
 set_icon_size() {
   demo --es screen look
   sleep 2
-  local slider="" sx sy ex
+  local slider="" sx sy ex mid
   for attempt in 1 2 3 4 5 6; do
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
     adb shell cat /sdcard/ui.xml > "$OUT/icon-size-ui.txt"
@@ -84,11 +84,21 @@ PY
     exit 1
   fi
   read -r sx sy ex <<< "$slider"
+  mid=$(((sx + ex) / 2))
+  # Starting at a screen edge invokes Android's Back gesture instead of the slider.
   if [ "$1" -eq 60 ]; then
-    adb shell input swipe "$ex" "$sy" "$sx" "$sy" 500
+    adb shell input swipe "$mid" "$sy" "$sx" "$sy" 500
   else
-    adb shell input swipe "$sx" "$sy" "$ex" "$sy" 500
+    adb shell input swipe "$mid" "$sy" "$ex" "$sy" 500
   fi
+  sleep 1
+  adb shell "run-as $PKG cat files/launcher.json" > "$OUT/icon-size-after-slider.txt"
+  python3 - "$OUT/icon-size-after-slider.txt" "$1" <<'PY'
+import json, sys
+size = json.load(open(sys.argv[1]))["settings"]["iconSizePercent"]
+assert size == int(sys.argv[2]), f"Slider did not change icon size: {size}"
+PY
+  if [ "$?" -ne 0 ]; then shoot icon-size-slider-failed 0; exit 1; fi
 }
 
 # First run, before anything is set up.
