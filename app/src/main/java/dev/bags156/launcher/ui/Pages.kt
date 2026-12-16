@@ -567,6 +567,8 @@ private fun GesturesPage(data: LauncherData, apps: List<AppEntry>, ui: UiState, 
                 Gesture.DOUBLE_TAP -> Glyph.hand
                 Gesture.SWIPE_LEFT, Gesture.ROWS_LEFT -> Glyph.chevronLeft
                 Gesture.SWIPE_RIGHT, Gesture.ROWS_RIGHT -> Glyph.chevronRight
+                Gesture.CLOCK_TAP -> Glyph.clock
+                Gesture.DATE_TAP -> Glyph.calendar
             }
             val name = when (g) {
                 Gesture.ROWS_LEFT -> "Swipe left"
@@ -583,6 +585,10 @@ private fun GesturesPage(data: LauncherData, apps: List<AppEntry>, ui: UiState, 
         Text("Sideways across the rows of apps at the bottom.", style = Type.small, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         row(Gesture.ROWS_LEFT)
         row(Gesture.ROWS_RIGHT)
+        Spacer(Modifier.height(22.dp))
+        SectionLabel("On the clock")
+        row(Gesture.CLOCK_TAP)
+        row(Gesture.DATE_TAP)
         Spacer(Modifier.height(18.dp))
         val usesDnd = data.settings.gestures.values.any { it.kind == ActionKind.DND }
         if (usesDnd && !SystemActions.canToggleDnd(context)) {

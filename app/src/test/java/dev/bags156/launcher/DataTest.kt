@@ -163,6 +163,8 @@ class DataTest {
         assertEquals(ActionKind.NOTIFICATIONS, back[Gesture.SWIPE_UP]?.kind)
         assertEquals(ActionKind.MODE_NEXT, back[Gesture.ROWS_LEFT]?.kind)
         assertEquals(ActionKind.MODE_PREV, back[Gesture.ROWS_RIGHT]?.kind)
+        assertEquals(ActionKind.ALARMS, back[Gesture.CLOCK_TAP]?.kind)
+        assertEquals(ActionKind.CALENDAR, back[Gesture.DATE_TAP]?.kind)
     }
 
     @Test fun doNotDisturbWinsUnlessAModeWasPickedAfterIt() {

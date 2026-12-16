@@ -167,6 +167,17 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
                     }
                 }
             }
+            ActionKind.ALARMS -> {
+                open(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS), "No clock app can show alarms")
+                true
+            }
+            ActionKind.CALENDAR -> {
+                // Opens the calendar at today.
+                val today = android.provider.CalendarContract.CONTENT_URI.buildUpon()
+                    .appendPath("time").appendPath(System.currentTimeMillis().toString()).build()
+                open(Intent(Intent.ACTION_VIEW, today), "No calendar app found")
+                true
+            }
             ActionKind.MODE_NEXT, ActionKind.MODE_PREV -> {
                 val id = ModeResolver.step(data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value,
                     if (action.kind == ActionKind.MODE_NEXT) 1 else -1)

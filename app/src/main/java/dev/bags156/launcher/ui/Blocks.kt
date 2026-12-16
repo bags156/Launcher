@@ -69,6 +69,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import dev.bags156.launcher.data.AppEntry
 import dev.bags156.launcher.data.AppsDisplay
 import dev.bags156.launcher.data.Block
+import dev.bags156.launcher.data.ActionKind
+import dev.bags156.launcher.data.Gesture
 import dev.bags156.launcher.data.ClockStyle
 import dev.bags156.launcher.data.BlockSize
 import dev.bags156.launcher.data.BlockType
@@ -170,7 +172,7 @@ fun Modifier.animatePlacement(enabled: Boolean = true): Modifier = composed {
 @Composable
 fun BlockView(block: Block, env: HomeEnv, ui: UiState, actions: Actions) {
     when (block.type) {
-        BlockType.CLOCK -> ClockBlock(block, env)
+        BlockType.CLOCK -> ClockBlock(block, env, ui, actions)
         BlockType.APPS -> AppsBlock(block, env, ui, actions)
         BlockType.NOTE -> NoteBlock(block, env, actions)
         BlockType.WIDGET -> WidgetBlock(block, env)
@@ -181,24 +183,31 @@ fun BlockView(block: Block, env: HomeEnv, ui: UiState, actions: Actions) {
 }
 
 @Composable
-private fun ClockBlock(block: Block, env: HomeEnv) {
+private fun ClockBlock(block: Block, env: HomeEnv, ui: UiState, actions: Actions) {
+    // Tap the time for your alarms, the date for your calendar (both changeable in Gestures).
+    // While arranging, taps belong to edit mode instead.
+    fun Modifier.gesture(g: Gesture, label: String) =
+        if (env.editing || env.settings.gestures[g]?.kind in setOf(null, ActionKind.NONE)) this
+        else this.tap(label = label) { actions.gesture(g, env.data) }
     Column(Modifier.fillMaxWidth().padding(start = 6.dp, top = 4.dp, bottom = 6.dp)) {
         if (block.showGreeting) {
             Text(greeting(env.now, env.settings.name), style = Type.body.copy(color = if (env.glass) Ink.Text2 else Ink.Muted))
             Spacer(Modifier.height(2.dp))
         }
-        ClockFace(env.settings.clockStyle, env.now)
+        Box(Modifier.gesture(Gesture.CLOCK_TAP, "Open alarms")) { ClockFace(env.settings.clockStyle, env.now) }
         if (env.settings.clockStyle == ClockStyle.GLASS) {
             // The glass clock gets the date written out under it, in the same voice.
             Spacer(Modifier.height(10.dp))
-            Text(longDate(env.now), style = Type.dateline.onPhoto(env.glass), modifier = Modifier.padding(start = 2.dp))
-            if (block.showSmartLine) {
-                Spacer(Modifier.height(4.dp))
-                SmartLine(env.now, env.smart, if (env.glass) Ink.Text2 else Ink.Muted, showDate = false)
+            Column(Modifier.gesture(Gesture.DATE_TAP, "Open calendar")) {
+                Text(longDate(env.now), style = Type.dateline.onPhoto(env.glass), modifier = Modifier.padding(start = 2.dp))
+                if (block.showSmartLine) {
+                    Spacer(Modifier.height(4.dp))
+                    SmartLine(env.now, env.smart, if (env.glass) Ink.Text2 else Ink.Muted, showDate = false)
+                }
             }
         } else if (block.showSmartLine) {
             Spacer(Modifier.height(8.dp))
-            SmartLine(env.now, env.smart, if (env.glass) Ink.Text2 else Ink.Muted)
+            Box(Modifier.gesture(Gesture.DATE_TAP, "Open calendar")) { SmartLine(env.now, env.smart, if (env.glass) Ink.Text2 else Ink.Muted) }
         }
     }
 }
