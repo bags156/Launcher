@@ -207,7 +207,10 @@ class DataTest {
     @Test fun olderFilesGetTheNewKeyboardDefault() {
         val old = launcherDataFromJson(JSONObject("""{"format":1,"settings":{"keyboardOnOpen":true}}"""))
         assertFalse(old.settings.keyboardOnOpen)
-        val current = launcherDataFromJson(JSONObject("""{"format":2,"settings":{"keyboardOnOpen":true}}"""))
+        // 0.4.3 resets it once more: the keyboard comes up only from search.
+        val before043 = launcherDataFromJson(JSONObject("""{"format":4,"settings":{"keyboardOnOpen":true}}"""))
+        assertFalse(before043.settings.keyboardOnOpen)
+        val current = launcherDataFromJson(JSONObject("""{"format":5,"settings":{"keyboardOnOpen":true}}"""))
         assertTrue(current.settings.keyboardOnOpen)
     }
 

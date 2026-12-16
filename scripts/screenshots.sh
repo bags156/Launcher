@@ -294,6 +294,17 @@ shoot 26c-drawer-scrolled 2
 adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell input swipe $((W / 2)) $((H * 60 / 100)) $((W / 2)) $((H * 25 / 100)) 300
 shoot 26d-drawer-reopened 3
+adb shell dumpsys input_method | grep -E "mInputShown|mIsInputViewShown" > "$OUT/keyboard-after-swipe.txt" 2>&1 || true
+adb shell input keyevent KEYCODE_HOME; sleep 2
+# Search from the home screen, open the top app with Enter, come back, then swipe: no keyboard.
+tap_text "Search"; sleep 2
+adb shell input text "set"; sleep 1
+adb shell input keyevent KEYCODE_ENTER; sleep 3
+adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell input swipe $((W / 2)) $((H * 60 / 100)) $((W / 2)) $((H * 25 / 100)) 300
+shoot 26e-swipe-after-search 3
+adb shell dumpsys input_method | grep -E "mInputShown|mIsInputViewShown" > "$OUT/keyboard-after-search-then-swipe.txt" 2>&1 || true
 adb shell input keyevent KEYCODE_HOME; sleep 2
 
 # Sideways across the app rows: next mode, then back to automatic.
