@@ -139,10 +139,11 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
     val bt by Bluetooth.connected.collectAsState()
     val dnd by Dnd.since.collectAsState()
     val drive by app.drive.session.collectAsState()
+    val places by app.locations.inside.collectAsState()
     val now by rememberNow()
     val battery by rememberBattery()
 
-    val mode = remember(data, now, bt, dnd, drive) { ModeResolver.resolve(data, now, bt, dnd, drive) }
+    val mode = remember(data, now, bt, dnd, drive, places) { ModeResolver.resolve(data, now, bt, dnd, drive, places) }
     val driving = mode.id == DRIVE_MODE_ID
     val background = if (driving) dev.bags156.launcher.data.Background() else data.backgroundOf(mode)
     val context = LocalContext.current

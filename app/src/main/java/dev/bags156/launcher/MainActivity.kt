@@ -34,6 +34,7 @@ import dev.bags156.launcher.data.BlockType
 import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.data.DRIVE_MODE_ID
 import dev.bags156.launcher.data.Profile
+import dev.bags156.launcher.data.TriggerKind
 import dev.bags156.launcher.data.newId
 import dev.bags156.launcher.search.SearchFilter
 import dev.bags156.launcher.system.Bluetooth
@@ -48,6 +49,7 @@ import dev.bags156.launcher.ui.UiState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -93,11 +95,21 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                app.store.state.map { data ->
+                    data.modes.drop(1).any { it.enabled && it.trigger == TriggerKind.LOCATION && it.place != null }
+                }.distinctUntilChanged().collectLatest { tracking ->
+                    if (tracking) app.locations.watch()
+                }
+            }
+        }
+
         // Window: wallpaper shows through only when a mode asks for it; the status bar follows Look.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(app.store.state, Bluetooth.connected, Dnd.since, app.drive.session) { data, bt, dnd, drive ->
-                    val mode = ModeResolver.resolve(data, LocalDateTime.now(), bt, dnd, drive)
+                combine(app.store.state, Bluetooth.connected, Dnd.since, app.drive.session, app.locations.inside) { data, bt, dnd, drive, places ->
+                    val mode = ModeResolver.resolve(data, LocalDateTime.now(), bt, dnd, drive, places)
                     val wallpaper = mode.id != DRIVE_MODE_ID && data.backgroundOf(mode).kind == BackgroundKind.WALLPAPER
                     Pair(wallpaper, data.settings.showStatusBar)
                 }.distinctUntilChanged().collect { (wallpaper, statusBar) ->

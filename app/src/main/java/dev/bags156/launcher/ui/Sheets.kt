@@ -439,7 +439,10 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
     var query by remember { mutableStateOf("") }
     val title = when (purpose) {
         is PickPurpose.BlockApps -> "Choose apps"
-        PickPurpose.Dock -> "Pinned apps"
+        PickPurpose.Dock -> {
+            val owner = data.pinnedOwner(mode)
+            if (owner.id == mode.id) "Pinned apps" else "Pinned apps for ${owner.name}"
+        }
         PickPurpose.DrawerFavorites -> "Drawer favorites"
         is PickPurpose.FocusApps -> "Apps for ${data.mode(purpose.modeId)?.name ?: "this mode"}"
         is PickPurpose.GestureApp -> "Open which app?"

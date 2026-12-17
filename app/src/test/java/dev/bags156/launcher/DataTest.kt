@@ -20,6 +20,7 @@ import dev.bags156.launcher.data.FrequentRow
 import dev.bags156.launcher.data.Preset
 import dev.bags156.launcher.data.LauncherData
 import dev.bags156.launcher.data.Mode
+import dev.bags156.launcher.data.ModePlace
 import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.data.TriggerKind
 import dev.bags156.launcher.data.defaultModes
@@ -195,6 +196,52 @@ class DataTest {
         // Loading again doesn't add a second one.
         val again = launcherDataFromJson(JSONObject(back.toJson().toString()))
         assertEquals(1, again.modes.count { it.trigger == TriggerKind.DND })
+    }
+
+    @Test fun morningSharesCurrentEverydayPinsAndKeepsItsSavedList() {
+        val everyday = Mode(id = "everyday", name = "Everyday", dock = listOf("phone", "maps", "music"))
+        val morning = Mode(id = "morning", name = "Morning", dock = listOf("phone"))
+        val backup = LauncherData(modes = listOf(everyday, morning)).toJson()
+        backup.getJSONArray("modes").getJSONObject(1).remove("shareMainPins")
+        val restored = launcherDataFromJson(backup)
+        val savedMorning = restored.mode("morning")!!
+        assertEquals(everyday.id, restored.pinnedOwner(savedMorning).id)
+        assertEquals(everyday.dock, restored.pinnedOf(savedMorning))
+        assertEquals(morning.dock, savedMorning.dock)
+
+        val updatedEveryday = everyday.copy(dock = everyday.dock + "camera")
+        val updated = restored.copy(modes = listOf(updatedEveryday, savedMorning))
+        assertEquals(updatedEveryday.dock, updated.pinnedOf(savedMorning))
+
+        val separate = updated.copy(modes = listOf(updatedEveryday, savedMorning.copy(shareMainPins = false)))
+        val roundTrip = launcherDataFromJson(JSONObject(separate.toJson().toString()))
+        assertEquals(morning.dock, roundTrip.pinnedOf(roundTrip.mode("morning")!!))
+    }
+
+    @Test fun locationModeWinsOnlyInsideItsSavedPlaceAndSurvivesBackup() {
+        val everyday = Mode(id = "everyday", name = "Everyday")
+        val scheduled = Mode(id = "scheduled", name = "Scheduled", trigger = TriggerKind.TIME,
+            startMin = 9 * 60, endMin = 17 * 60)
+        val work = Mode(id = "work", name = "Workday", trigger = TriggerKind.LOCATION,
+            place = ModePlace(10.25, -20.5, 500))
+        val data = LauncherData(modes = listOf(everyday, scheduled, work))
+        val restored = launcherDataFromJson(JSONObject(data.toJson().toString()))
+        assertEquals(work, restored.mode(work.id))
+
+        val midday = LocalDateTime.of(2026, 12, 17, 12, 0)
+        val evening = midday.withHour(20)
+        val atWork = setOf(work.id)
+        assertEquals(scheduled.id, ModeResolver.resolve(restored, midday, emptySet()).id)
+        assertEquals(work.id, ModeResolver.resolve(restored, midday, emptySet(), places = atWork).id)
+        assertEquals(work.id, ModeResolver.resolve(restored, evening, emptySet(), places = atWork).id)
+        assertEquals(everyday.id, ModeResolver.resolve(restored, evening, emptySet()).id)
+
+        val disabled = data.copy(modes = listOf(everyday, scheduled, work.copy(enabled = false)))
+        assertEquals(scheduled.id, ModeResolver.resolve(disabled, midday, emptySet(), places = atWork).id)
+        val unconfigured = data.copy(modes = listOf(everyday, scheduled, work.copy(place = null)))
+        assertEquals(scheduled.id, ModeResolver.resolve(unconfigured, midday, emptySet(), places = atWork).id)
+        val manual = data.copy(manualMode = everyday.id)
+        assertEquals(everyday.id, ModeResolver.resolve(manual, midday, emptySet(), places = atWork).id)
     }
 
     @Test fun swipingOnTheAppRowsStepsThroughEnabledModes() {

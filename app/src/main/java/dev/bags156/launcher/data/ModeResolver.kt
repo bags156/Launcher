@@ -4,7 +4,7 @@ import java.time.LocalDateTime
 
 /**
  * Android Auto can select Drive first. Otherwise Do Not Disturb wins unless a mode was selected
- * after it came on, followed by a manual choice, Bluetooth, a schedule, or the first mode.
+ * after it came on, followed by a manual choice, Bluetooth, a matching place, a schedule, or the first mode.
  *
  * [dndSince] is when Do Not Disturb came on, or 0 while it's off.
  */
@@ -15,6 +15,7 @@ object ModeResolver {
         connectedBt: Set<String>,
         dndSince: Long = 0L,
         drive: DriveSession = DriveSession(),
+        places: Set<String> = emptySet(),
     ): Mode {
         val modes = if (drive.paused) data.modes.filterNot { it.id == DRIVE_MODE_ID } else data.modes
         if (modes.isEmpty()) return Mode(id = "everyday", name = "Everyday")
@@ -29,6 +30,8 @@ object ModeResolver {
             it.enabled && it.trigger == TriggerKind.BLUETOOTH && it.btAddress.isNotEmpty() &&
                 connectedBt.any { a -> a.equals(it.btAddress, ignoreCase = true) }
         }?.let { return it }
+        modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.LOCATION && it.place != null && it.id in places }
+            ?.let { return it }
         modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.TIME && inWindow(it, now) }?.let { return it }
         return modes.first()
     }
@@ -53,15 +56,18 @@ object ModeResolver {
      * Returns the id to pick by hand, or "" when that step lands on the mode that would show anyway,
      * so stepping back to it hands control back to your schedules and triggers.
      */
-    fun step(data: LauncherData, now: LocalDateTime, connectedBt: Set<String>, dndSince: Long, direction: Int, drive: DriveSession = DriveSession()): String {
+    fun step(
+        data: LauncherData, now: LocalDateTime, connectedBt: Set<String>, dndSince: Long, direction: Int,
+        drive: DriveSession = DriveSession(), places: Set<String> = emptySet(),
+    ): String {
         val enabled = data.modes.filterIndexed { i, m ->
             (m.enabled || i == 0) && (!drive.paused || m.id != DRIVE_MODE_ID)
         }
         if (enabled.size < 2) return data.manualMode
-        val current = resolve(data, now, connectedBt, dndSince, drive)
+        val current = resolve(data, now, connectedBt, dndSince, drive, places)
         val i = enabled.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
         val next = enabled[(i + direction).mod(enabled.size)]
-        val automatic = resolve(data.copy(manualMode = ""), now, connectedBt, dndSince, drive)
+        val automatic = resolve(data.copy(manualMode = ""), now, connectedBt, dndSince, drive, places)
         return if (next.id == automatic.id) "" else next.id
     }
 
@@ -76,6 +82,7 @@ object ModeResolver {
             TriggerKind.BLUETOOTH -> if (mode.btName.isNotBlank()) "When ${mode.btName} connects" else "When your car connects"
             TriggerKind.TIME -> "${days(mode.days)}, ${clock(mode.startMin)} to ${clock(mode.endMin)}"
             TriggerKind.DND -> "When Do Not Disturb is on"
+            TriggerKind.LOCATION -> if (mode.place == null) "Choose a place" else "At your saved place"
         }
     }
 

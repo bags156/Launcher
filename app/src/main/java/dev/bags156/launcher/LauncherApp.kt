@@ -18,6 +18,7 @@ import dev.bags156.launcher.system.Bluetooth
 import dev.bags156.launcher.system.Dnd
 import dev.bags156.launcher.system.DriveConnection
 import dev.bags156.launcher.system.Media
+import dev.bags156.launcher.system.ModeLocations
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +30,8 @@ class LauncherApp : Application() {
     lateinit var apps: AppRepository
         private set
     lateinit var drive: DriveConnection
+        private set
+    internal lateinit var locations: ModeLocations
         private set
     lateinit var widgetHost: AppWidgetHost
         private set
@@ -47,6 +50,7 @@ class LauncherApp : Application() {
         widgetHost = AppWidgetHost(this, WIDGET_HOST_ID)
         Bluetooth.start(this)
         drive = DriveConnection(this, store, scope)
+        locations = ModeLocations(this, store, scope)
         Media.start(this)
         Dnd.start(this)
         // The most-used row only changes while the screen is off, so apps never shift under your thumb.
@@ -60,7 +64,7 @@ class LauncherApp : Application() {
     }
 
     fun currentMode(data: dev.bags156.launcher.data.LauncherData) =
-        ModeResolver.resolve(data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value, drive.session.value)
+        ModeResolver.resolve(data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value, drive.session.value, locations.inside.value)
 
     fun refreshFrequentRow(previousMode: dev.bags156.launcher.data.Mode? = null) {
         val installed = apps.apps.value.map { it.key }.toSet()

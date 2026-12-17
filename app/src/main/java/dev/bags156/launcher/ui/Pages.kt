@@ -67,6 +67,7 @@ import dev.bags156.launcher.data.GestureAction
 import dev.bags156.launcher.data.IconShape
 import dev.bags156.launcher.data.IconStyle
 import dev.bags156.launcher.data.LauncherData
+import dev.bags156.launcher.data.MORNING_MODE_ID
 import dev.bags156.launcher.data.Mode
 import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.data.SEARCH_ENGINES
@@ -389,7 +390,7 @@ private fun ModesPage(data: LauncherData, current: Mode, ui: UiState, actions: A
         }
         Spacer(Modifier.height(10.dp))
         GhostButton("New mode", Modifier.fillMaxWidth(), icon = Glyph.plus) {
-            val m = Mode(id = newId("m"), name = "New mode", icon = "star", blocks = current.blocks.map { it.copy(id = newId()) }, dock = current.dock)
+            val m = Mode(id = newId("m"), name = "New mode", icon = "star", blocks = current.blocks.map { it.copy(id = newId()) }, dock = data.pinnedOf(current))
             actions.store.update { it.copy(modes = it.modes + m) }
             ui.editModeId = m.id
             ui.page = Page.MODE_EDIT
@@ -401,7 +402,8 @@ private fun ModesPage(data: LauncherData, current: Mode, ui: UiState, actions: A
 private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Actions, back: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val isDefault = m.id == data.modes.first().id
+    val mainMode = data.modes.first()
+    val isDefault = m.id == mainMode.id
     val update: ((Mode) -> Mode) -> Unit = { t -> actions.store.updateMode(m.id, t) }
     var name by remember(m.id) { mutableStateOf(m.name) }
     var timeDialog by remember { mutableIntStateOf(0) } // 1 = start, 2 = end
@@ -418,6 +420,15 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
 
     PageScaffold(m.name.ifBlank { "Mode" }, back) {
         TextInput(name, { name = it; update { mm -> mm.copy(name = it.ifBlank { "Mode" }) } }, "Name")
+        if (m.id == MORNING_MODE_ID && !isDefault) {
+            Spacer(Modifier.height(22.dp))
+            SectionLabel("Home apps")
+            val sharing = data.pinnedOwner(m).id == mainMode.id
+            val title = "Use ${mainMode.name} pins"
+            SettingRow(title, if (sharing) "Pin changes apply to both modes" else null) {
+                Toggle(sharing, { share -> update { it.copy(shareMainPins = share) } }, title)
+            }
+        }
         if (m.id == DRIVE_MODE_ID) {
             Spacer(Modifier.height(22.dp))
             SectionLabel("Drive shortcuts")
@@ -459,12 +470,14 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
         if (isDefault) {
             Text("This is your main mode. It shows whenever no other mode is on.", style = Type.small)
         } else {
-            listOf(
-                Triple(TriggerKind.MANUAL, "When I pick it", Glyph.hand),
-                Triple(TriggerKind.TIME, "On a schedule", Glyph.clock),
-                Triple(TriggerKind.BLUETOOTH, "In the car", Glyph.car),
-                Triple(TriggerKind.DND, "With Do Not Disturb", Glyph.quiet),
-            ).forEach { (kind, label, icon) ->
+            val triggers = buildList {
+                add(Triple(TriggerKind.MANUAL, "When I pick it", Glyph.hand))
+                add(Triple(TriggerKind.TIME, "On a schedule", Glyph.clock))
+                if (m.id != DRIVE_MODE_ID) add(Triple(TriggerKind.LOCATION, "At a place", Glyph.globe))
+                add(Triple(TriggerKind.BLUETOOTH, "In the car", Glyph.car))
+                add(Triple(TriggerKind.DND, "With Do Not Disturb", Glyph.quiet))
+            }
+            triggers.forEach { (kind, label, icon) ->
                 val selected = m.trigger == kind
                 SettingRow(label, null, icon, onClick = { update { it.copy(trigger = kind) } }) {
                     if (selected) LineIcon(Glyph.check, size = 18.dp, color = LocalAccent.current, stroke = 2.2f)
@@ -496,6 +509,7 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
                     SettingRow("Starts", ModeResolver.clock(m.startMin), Glyph.clock, onClick = { timeDialog = 1 })
                     SettingRow("Ends", ModeResolver.clock(m.endMin), Glyph.clock, onClick = { timeDialog = 2 })
                 }
+                TriggerKind.LOCATION -> PlaceSettings(m, actions, update)
                 TriggerKind.BLUETOOTH -> {
                     if (!Bluetooth.hasPermission(context)) {
                         Text("Allow Bluetooth so this mode can switch on when your phone connects to the car.", style = Type.small)
@@ -524,8 +538,8 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
         SettingRow("Minimal", "A thin clock and your pinned apps as names. No widgets, badges or most-used row.") {
             Toggle(m.minimal, { v -> update { it.copy(minimal = v) } }, "Minimal")
         }
-        if (m.minimal && m.dock.isEmpty() && !isDefault) {
-            Text("Shows the apps pinned in ${data.modes.first().name}.", style = Type.tiny, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+        if (m.minimal && m.id != MORNING_MODE_ID && data.pinnedOwner(m).id != m.id) {
+            Text("Shows the apps pinned in ${mainMode.name}.", style = Type.tiny, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
         }
 
         Spacer(Modifier.height(22.dp))
@@ -603,6 +617,54 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
             },
             dismissButton = { TextButton(onClick = { timeDialog = 0 }) { Text("Cancel", style = Type.body.copy(color = Ink.Muted)) } },
         )
+    }
+}
+
+@Composable
+private fun PlaceSettings(mode: Mode, actions: Actions, update: ((Mode) -> Mode) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val locations = actions.app.locations
+    var locating by remember { mutableStateOf(false) }
+    fun saveHere() {
+        if (!locations.isLocationEnabled()) {
+            actions.open(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            return
+        }
+        locating = true
+        scope.launch {
+            val place = locations.capture()
+            locating = false
+            if (place == null) {
+                actions.ui.toast("Couldn't get a precise location. Try again with a clear view of the sky.")
+            } else {
+                update { it.copy(place = place.copy(radiusMeters = it.place?.radiusMeters ?: place.radiusMeters)) }
+            }
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (locations.hasPermission()) saveHere() else actions.ui.toast("Allow precise location to use this trigger.")
+    }
+    val place = mode.place
+    Text(
+        if (place == null) "Save your location when you’re at the place for this mode."
+        else "Launcher checks this place while it’s visible.",
+        style = Type.small,
+    )
+    Spacer(Modifier.height(8.dp))
+    SettingRow(if (locating) "Getting your location…" else if (place == null) "Use current location" else "Replace with current location",
+        null, Glyph.globe, onClick = if (locating) null else ({
+            if (locations.hasPermission()) saveHere()
+            else permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        }))
+    if (place != null) {
+        SettingRow("Turn on at this place", null) {
+            Toggle(mode.enabled, { enabled -> update { it.copy(enabled = enabled) } }, "Enable location mode")
+        }
+        Spacer(Modifier.height(10.dp))
+        SectionLabel("Distance from saved place")
+        Segmented(listOf(100 to "100 m", 200 to "200 m", 500 to "500 m", 1000 to "1 km"), place.radiusMeters, { radius ->
+            update { it.copy(place = it.place?.copy(radiusMeters = radius)) }
+        })
     }
 }
 
