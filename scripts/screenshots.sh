@@ -180,18 +180,23 @@ demo --ez androidAuto true
 wait_for_drive on
 shoot 39-drive 2
 tap_text "Drive settings" exact || exit 1
-tap_text "Maps app" exact || exit 1
+tap_text "Voice app" exact || exit 1
 tap_text "Chrome" exact || exit 1
 sleep 1
 adb exec-out run-as "$PKG" cat files/launcher.json > "$OUT/drive-shortcut.txt"
 python3 - "$OUT/drive-shortcut.txt" <<'PY'
 import json, sys
-shortcut = json.load(open(sys.argv[1]))["settings"]["driveApps"]["MAPS"]
+shortcut = json.load(open(sys.argv[1]))["settings"]["driveApps"]["VOICE"]
 assert shortcut.startswith("com.android.chrome/"), shortcut
 PY
 if [ "$?" -ne 0 ]; then exit 1; fi
 adb shell input keyevent KEYCODE_HOME
 wait_for_drive on
+if ! grep -q 'text="Chrome"' ui.xml || grep -q 'text="Voice"' ui.xml; then
+  shoot drive-custom-label-failed 0
+  echo "Drive tile should show Chrome in place of Voice"
+  exit 1
+fi
 tap_text "Use phone" exact || exit 1
 wait_for_drive off
 sleep_and_wake
