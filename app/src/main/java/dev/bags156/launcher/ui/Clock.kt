@@ -297,8 +297,8 @@ fun SmartLine(now: LocalDateTime, smart: Smart?, color: androidx.compose.ui.grap
 fun GlassClock(text: String, width: androidx.compose.ui.unit.Dp, color: androidx.compose.ui.graphics.Color = Ink.Text) {
     val d = LocalDensity.current
     val context = LocalContext.current
-    // Sized to the space: "12:47" fills about the width; capped so tablets don't get a billboard.
-    val sizeDp = (width.value / 1.9f).coerceIn(64f, 184f)
+    // Leave room beside the time, even with four wide digits.
+    val sizeDp = (width.value / 1.9f).coerceIn(64f, 184f) * 0.85f
     val fontPx = with(d) { sizeDp.dp.toPx() }
     val typeface = remember { androidx.core.content.res.ResourcesCompat.getFont(context, dev.bags156.launcher.R.font.display_clock) }
     // In this font the digits run from 0.673 em above the baseline to 0.014 below, so with the
@@ -336,8 +336,8 @@ fun GlassClock(text: String, width: androidx.compose.ui.unit.Dp, color: androidx
     val shadowPaint = remember(d) {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color = android.graphics.Color.BLACK }
     }
-    val shadowBlur = with(d) { 30.dp.toPx() }
-    val shadowDrop = with(d) { 10.dp.toPx() }
+    val shadowBlur = with(d) { 16.dp.toPx() }
+    val shadowDrop = with(d) { 4.dp.toPx() }
     val edge = with(d) { 1.1.dp.toPx() }
     Box(
         Modifier
@@ -356,8 +356,8 @@ fun GlassClock(text: String, width: androidx.compose.ui.unit.Dp, color: androidx
                 fun glyph(g: ClockGlyph, alpha: Float, dy: Float) {
                     if (alpha <= 0.01f) return
                     val native = drawContext.canvas.nativeCanvas
-                    shadowPaint.alpha = (128 * alpha).toInt()
-                    shadowPaint.setShadowLayer(shadowBlur, 0f, shadowDrop, android.graphics.Color.argb((115 * alpha).toInt(), 0, 0, 0))
+                    shadowPaint.alpha = (72 * alpha).toInt()
+                    shadowPaint.setShadowLayer(shadowBlur, 0f, shadowDrop, android.graphics.Color.argb((62 * alpha).toInt(), 0, 0, 0))
                     native.save(); native.translate(0f, dy); native.drawPath(g.native, shadowPaint); native.restore()
                     translate(top = dy) {
                         if (backdrop != null) {
@@ -410,19 +410,24 @@ private class ClockGlyph(val char: Char, val native: android.graphics.Path) {
 
 private class ClockGlyphs(val glyphs: List<ClockGlyph>, val width: Float)
 
-/** The time as one outline per character, laid out as the font sets them. */
+/** The time as one outline per character, with extra room on both sides of the colon. */
 private fun clockGlyphs(text: String, fontPx: Float, baseline: Float, typeface: android.graphics.Typeface?): ClockGlyphs {
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         this.typeface = typeface
         textSize = fontPx
         letterSpacing = -0.012f
     }
-    val list = text.indices.map { i ->
-        val p = android.graphics.Path()
-        paint.getTextPath(text, i, i + 1, paint.measureText(text, 0, i), baseline, p)
-        ClockGlyph(text[i], p)
+    val colonPadding = fontPx * 0.04f
+    var extraWidth = 0f
+    val glyphs = text.mapIndexed { i, char ->
+        val padding = if (char == ':') colonPadding else 0f
+        val path = android.graphics.Path()
+        val x = paint.measureText(text, 0, i) + extraWidth + padding
+        paint.getTextPath(text, i, i + 1, x, baseline, path)
+        extraWidth += padding * 2
+        ClockGlyph(char, path)
     }
-    return ClockGlyphs(list, paint.measureText(text))
+    return ClockGlyphs(glyphs, paint.measureText(text) + extraWidth)
 }
 
 /** The date under the glass clock, written out: "Tuesday, December 15". */
