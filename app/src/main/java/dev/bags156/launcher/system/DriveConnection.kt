@@ -1,6 +1,11 @@
 package dev.bags156.launcher.system
 
+import android.app.KeyguardManager
 import android.content.Context
+import android.hardware.display.DisplayManager
+import android.os.Build
+import android.os.PowerManager
+import android.view.Display
 import androidx.car.app.connection.CarConnection
 import dev.bags156.launcher.BuildConfig
 import dev.bags156.launcher.data.DRIVE_MODE_ID
@@ -31,6 +36,7 @@ class DriveConnection(context: Context, store: Store, scope: CoroutineScope) {
     val session = _session.asStateFlow()
 
     init {
+        watchPhoneDisplay(context)
         // The observer lives for the application process, so an open app needn't be Launcher.
         runCatching {
             CarConnection(context.applicationContext).type.observeForever {
@@ -64,6 +70,39 @@ class DriveConnection(context: Context, store: Store, scope: CoroutineScope) {
                     store.update { it.copy(manualMode = "") }
                 }
             }
+        }
+    }
+
+    private fun watchPhoneDisplay(context: Context) {
+        val displays = context.getSystemService(DisplayManager::class.java) ?: return
+        val power = context.getSystemService(PowerManager::class.java) ?: return
+        val keyguard = context.getSystemService(KeyguardManager::class.java) ?: return
+        // The handset can sleep and wake even if the system's overall interactive state stays on.
+        val listener = object : DisplayManager.DisplayListener {
+            private var phoneSlept = false
+
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId != Display.DEFAULT_DISPLAY) return
+                when (displays.getDisplay(displayId)?.state) {
+                    Display.STATE_DOZE, Display.STATE_DOZE_SUSPEND -> phoneSlept = true
+                    Display.STATE_OFF -> {
+                        // A proximity sensor can blank the display during a call without locking it.
+                        if (!power.isInteractive || keyguard.isKeyguardLocked) phoneSlept = true
+                    }
+                    Display.STATE_ON -> {
+                        if (phoneSlept) resumeAfterLock()
+                        phoneSlept = false
+                    }
+                }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            displays.registerDisplayListener(context.mainExecutor, DisplayManager.EVENT_TYPE_DISPLAY_STATE, listener)
+        } else {
+            displays.registerDisplayListener(listener, null)
         }
     }
 

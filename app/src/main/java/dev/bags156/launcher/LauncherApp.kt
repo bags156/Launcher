@@ -62,11 +62,12 @@ class LauncherApp : Application() {
                         drive.resumeAfterLock()
                         refreshFrequentRow(previousMode)
                     }
-                    Intent.ACTION_USER_PRESENT -> drive.resumeAfterLock()
+                    Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> drive.resumeAfterLock()
                 }
             }
         }, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
-            // Rearm on unlock if Android deferred the screen-off broadcast.
+            // Waking can rearm Drive even if screen-off was deferred and no keyguard was shown.
+            addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
