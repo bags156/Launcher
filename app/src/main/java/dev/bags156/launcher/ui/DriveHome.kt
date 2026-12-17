@@ -87,16 +87,16 @@ internal fun DriveHome(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (tile in row) {
                         val app = data.settings.driveApps[tile]?.let { key -> apps.firstOrNull { it.key == key } }
-                        val subtitle = app?.let { data.labelOf(it.key, it.label) }
-                            ?: if (tile == DriveTile.MUSIC) media?.title else null
+                        val label = app?.let { data.labelOf(it.key, it.label) } ?: tile.label
+                        val subtitle = if (app == null && tile == DriveTile.MUSIC) media?.title else null
                         Column(
                             Modifier.weight(1f).heightIn(min = 106.dp).glass(RoundedCornerShape(24.dp))
-                                .tap(label = tile.label) { actions.openDriveTile(tile, data.settings, media) }
+                                .tap(label = label) { actions.openDriveTile(tile, data.settings, media) }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically),
                         ) {
                             LineIcon(tile.glyph(), size = 25.dp, color = accent)
-                            Text(tile.label, style = Type.title.copy(fontSize = 22.sp))
+                            Text(label, style = Type.title.copy(fontSize = 22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (subtitle != null) Text(subtitle, style = Type.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
