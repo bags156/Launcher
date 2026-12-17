@@ -214,7 +214,12 @@ if ! grep -q 'text="Chrome"' ui.xml || grep -q 'text="Voice"' ui.xml; then
 fi
 tap_text "Use phone" exact || exit 1
 wait_for_drive off
-sleep_and_wake
+# Visiting another app leaves the pause active until the phone actually sleeps.
+adb shell am start -W -a android.settings.SETTINGS > /dev/null || exit 1
+adb shell input keyevent KEYCODE_HOME
+wait_for_drive off
+adb shell am start -W -a android.settings.SETTINGS > /dev/null || exit 1
+sleep_and_wake 4
 wait_for_drive on
 tap_text "Skip this trip" exact || exit 1
 sleep_and_wake
