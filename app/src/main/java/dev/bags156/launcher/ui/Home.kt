@@ -1054,12 +1054,12 @@ private fun MinimalHome(env: HomeEnv, ui: UiState, actions: Actions, connection:
     val h24 = remember { android.text.format.DateFormat.is24HourFormat(context) }
     val d = LocalDensity.current
     fun fixed(v: Float) = with(d) { v.dp.toSp() }
-    val apps = env.data.pinnedOf(env.mode).mapNotNull { env.apps[it] }.take(8)
+    val apps = env.data.pinnedOf(env.mode).mapNotNull { env.apps[it] }.take(env.data.pinnedLimit())
     val why = if (env.dnd && env.mode.trigger == TriggerKind.DND) "Do Not Disturb" else env.mode.name
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val height = maxHeight
         Column(Modifier.fillMaxSize().nestedScroll(connection).verticalScroll(rememberScrollState())) {
-            Column(Modifier.fillMaxWidth().height(height).padding(horizontal = 30.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(min = height).padding(horizontal = 30.dp)) {
                 Spacer(Modifier.height(36.dp))
                 Text(
                     env.now.format(java.time.format.DateTimeFormatter.ofPattern(if (h24) "H:mm" else "h:mm")),

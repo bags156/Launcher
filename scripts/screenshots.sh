@@ -273,6 +273,11 @@ tap_text "Enable location mode" exact || exit 1
 shoot 40-location-settings 0
 adb shell input keyevent KEYCODE_HOME
 wait_for_location_mode Workday 37.422
+if ! grep -q 'content-desc="Clock"' ui.xml; then
+  shoot shared-pins-failed 0
+  echo "Expected Workday to show Clock from Everyday's second pinned row"
+  exit 1
+fi
 shoot 41-location-workday 0
 wait_for_location_mode Everyday 37.432
 demo --es screen modes

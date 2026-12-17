@@ -7,6 +7,7 @@ import dev.bags156.launcher.data.BackgroundKind
 import dev.bags156.launcher.data.Block
 import dev.bags156.launcher.data.BlockSize
 import dev.bags156.launcher.data.BlockType
+import dev.bags156.launcher.data.DRIVE_MODE_ID
 import dev.bags156.launcher.data.Gesture
 import dev.bags156.launcher.data.GestureAction
 import dev.bags156.launcher.data.DrawerFavorites
@@ -198,24 +199,31 @@ class DataTest {
         assertEquals(1, again.modes.count { it.trigger == TriggerKind.DND })
     }
 
-    @Test fun morningSharesCurrentEverydayPinsAndKeepsItsSavedList() {
+    @Test fun regularModesShareCurrentEverydayPinsAndKeepTheirSavedLists() {
         val everyday = Mode(id = "everyday", name = "Everyday", dock = listOf("phone", "maps", "music"))
-        val morning = Mode(id = "morning", name = "Morning", dock = listOf("phone"))
-        val backup = LauncherData(modes = listOf(everyday, morning)).toJson()
-        backup.getJSONArray("modes").getJSONObject(1).remove("shareMainPins")
+        val modes = (defaultModes().drop(1) + Mode(id = "custom", name = "Custom")).map { mode ->
+            mode.copy(dock = listOf("${mode.id}-app"))
+        }
+        val backup = LauncherData(modes = listOf(everyday) + modes).toJson()
+        val savedModes = backup.getJSONArray("modes")
+        for (index in 1 until savedModes.length()) savedModes.getJSONObject(index).remove("shareMainPins")
         val restored = launcherDataFromJson(backup)
-        val savedMorning = restored.mode("morning")!!
-        assertEquals(everyday.id, restored.pinnedOwner(savedMorning).id)
-        assertEquals(everyday.dock, restored.pinnedOf(savedMorning))
-        assertEquals(morning.dock, savedMorning.dock)
+        for (mode in modes) {
+            val saved = restored.mode(mode.id)!!
+            val owner = if (mode.id == DRIVE_MODE_ID) mode else everyday
+            assertEquals(owner.id, restored.pinnedOwner(saved).id)
+            assertEquals(owner.dock, restored.pinnedOf(saved))
+            assertEquals(mode.dock, saved.dock)
+        }
 
-        val updatedEveryday = everyday.copy(dock = everyday.dock + "camera")
-        val updated = restored.copy(modes = listOf(updatedEveryday, savedMorning))
-        assertEquals(updatedEveryday.dock, updated.pinnedOf(savedMorning))
+        val updatedEveryday = everyday.copy(dock = listOf("camera", "music", "phone"))
+        val updated = restored.copy(modes = listOf(updatedEveryday) + restored.modes.drop(1))
+        val work = updated.mode("work")!!
+        assertEquals(updatedEveryday.dock, updated.pinnedOf(work))
 
-        val separate = updated.copy(modes = listOf(updatedEveryday, savedMorning.copy(shareMainPins = false)))
+        val separate = updated.copy(modes = updated.modes.map { if (it.id == work.id) it.copy(shareMainPins = false) else it })
         val roundTrip = launcherDataFromJson(JSONObject(separate.toJson().toString()))
-        assertEquals(morning.dock, roundTrip.pinnedOf(roundTrip.mode("morning")!!))
+        assertEquals(work.dock, roundTrip.pinnedOf(roundTrip.mode(work.id)!!))
     }
 
     @Test fun locationModeWinsOnlyInsideItsSavedPlaceAndSurvivesBackup() {

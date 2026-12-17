@@ -67,7 +67,6 @@ import dev.bags156.launcher.data.GestureAction
 import dev.bags156.launcher.data.IconShape
 import dev.bags156.launcher.data.IconStyle
 import dev.bags156.launcher.data.LauncherData
-import dev.bags156.launcher.data.MORNING_MODE_ID
 import dev.bags156.launcher.data.Mode
 import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.data.SEARCH_ENGINES
@@ -420,15 +419,6 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
 
     PageScaffold(m.name.ifBlank { "Mode" }, back) {
         TextInput(name, { name = it; update { mm -> mm.copy(name = it.ifBlank { "Mode" }) } }, "Name")
-        if (m.id == MORNING_MODE_ID && !isDefault) {
-            Spacer(Modifier.height(22.dp))
-            SectionLabel("Home apps")
-            val sharing = data.pinnedOwner(m).id == mainMode.id
-            val title = "Use ${mainMode.name} pins"
-            SettingRow(title, if (sharing) "Pin changes apply to both modes" else null) {
-                Toggle(sharing, { share -> update { it.copy(shareMainPins = share) } }, title)
-            }
-        }
         if (m.id == DRIVE_MODE_ID) {
             Spacer(Modifier.height(22.dp))
             SectionLabel("Drive shortcuts")
@@ -538,8 +528,14 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
         SettingRow("Minimal", "A thin clock and your pinned apps as names. No widgets, badges or most-used row.") {
             Toggle(m.minimal, { v -> update { it.copy(minimal = v) } }, "Minimal")
         }
-        if (m.minimal && m.id != MORNING_MODE_ID && data.pinnedOwner(m).id != m.id) {
-            Text("Shows the apps pinned in ${mainMode.name}.", style = Type.tiny, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+        if (!isDefault) {
+            Spacer(Modifier.height(22.dp))
+            SectionLabel("Home apps")
+            val sharing = data.pinnedOwner(m).id == mainMode.id
+            val title = "Use ${mainMode.name} pins"
+            SettingRow(title, if (sharing) "Pin changes apply to all modes that share them" else null) {
+                Toggle(sharing, { share -> update { it.copy(shareMainPins = share) } }, title)
+            }
         }
 
         Spacer(Modifier.height(22.dp))

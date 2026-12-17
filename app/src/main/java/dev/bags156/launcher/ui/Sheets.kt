@@ -427,9 +427,11 @@ private fun WidgetRow(info: AppWidgetProviderInfo, onClick: () -> Unit) {
 @Composable
 private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, editMode: Mode, apps: List<AppEntry>, ui: UiState, actions: Actions) {
     val single = purpose is PickPurpose.GestureApp || purpose is PickPurpose.DriveApp
+    // Keep editing the same pin list if a schedule switches modes while the picker is open.
+    val pinnedOwner = remember(purpose) { data.pinnedOwner(mode) }
     val initial: List<String> = when (purpose) {
         is PickPurpose.BlockApps -> mode.blocks.firstOrNull { it.id == purpose.blockId }?.apps.orEmpty()
-        PickPurpose.Dock -> data.pinnedOf(mode)
+        PickPurpose.Dock -> pinnedOwner.dock
         PickPurpose.DrawerFavorites -> data.drawerFavorites
         is PickPurpose.FocusApps -> data.mode(purpose.modeId)?.focusApps.orEmpty()
         is PickPurpose.GestureApp -> emptyList()
@@ -439,10 +441,7 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
     var query by remember { mutableStateOf("") }
     val title = when (purpose) {
         is PickPurpose.BlockApps -> "Choose apps"
-        PickPurpose.Dock -> {
-            val owner = data.pinnedOwner(mode)
-            if (owner.id == mode.id) "Pinned apps" else "Pinned apps for ${owner.name}"
-        }
+        PickPurpose.Dock -> "Pinned apps for ${pinnedOwner.name}"
         PickPurpose.DrawerFavorites -> "Drawer favorites"
         is PickPurpose.FocusApps -> "Apps for ${data.mode(purpose.modeId)?.name ?: "this mode"}"
         is PickPurpose.GestureApp -> "Open which app?"
@@ -505,7 +504,7 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
             val picked = chosen.toList()
             when (purpose) {
                 is PickPurpose.BlockApps -> actions.store.updateBlock(mode.id, purpose.blockId) { it.copy(apps = picked) }
-                PickPurpose.Dock -> actions.store.updateMode(data.pinnedOwner(mode).id) { it.copy(dock = picked.take(data.pinnedLimit())) }
+                PickPurpose.Dock -> actions.store.updateMode(pinnedOwner.id) { it.copy(dock = picked.take(data.pinnedLimit())) }
                 PickPurpose.DrawerFavorites -> actions.store.update { it.copy(drawerFavorites = picked.take(data.favoritesLimit())) }
                 is PickPurpose.FocusApps -> actions.store.updateMode(purpose.modeId) { it.copy(focusApps = picked) }
                 is PickPurpose.GestureApp, is PickPurpose.DriveApp -> Unit
