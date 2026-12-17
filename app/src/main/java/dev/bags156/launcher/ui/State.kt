@@ -131,8 +131,12 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
     }
 
     fun leaveDrive(skipTrip: Boolean) {
-        if (skipTrip) app.drive.skipTrip() else app.drive.usePhone()
-        if (store.data.manualMode == DRIVE_MODE_ID) store.update { it.copy(manualMode = "") }
+        if (skipTrip) {
+            app.drive.skipTrip()
+            if (store.data.manualMode == DRIVE_MODE_ID) store.update { it.copy(manualMode = "") }
+        } else {
+            app.drive.usePhone()
+        }
         ui.reset()
     }
 

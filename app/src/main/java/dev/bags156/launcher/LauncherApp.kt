@@ -56,11 +56,19 @@ class LauncherApp : Application() {
         // The most-used row only changes while the screen is off, so apps never shift under your thumb.
         ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                val previousMode = currentMode(store.data)
-                drive.screenOff()
-                refreshFrequentRow(previousMode)
+                when (intent.action) {
+                    Intent.ACTION_SCREEN_OFF -> {
+                        val previousMode = currentMode(store.data)
+                        drive.resumeAfterLock()
+                        refreshFrequentRow(previousMode)
+                    }
+                    Intent.ACTION_USER_PRESENT -> drive.resumeAfterLock()
+                }
             }
-        }, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+        }, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+            // Rearm on unlock if Android deferred the screen-off broadcast.
+            addAction(Intent.ACTION_USER_PRESENT)
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     fun currentMode(data: dev.bags156.launcher.data.LauncherData) =

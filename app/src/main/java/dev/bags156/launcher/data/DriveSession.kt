@@ -10,12 +10,13 @@ data class DriveSession(val link: DriveLink? = null, val pause: DrivePause = Dri
     val paused: Boolean get() = pause != DrivePause.NONE
 
     fun withLink(link: DriveLink?): DriveSession = when {
-        link == null -> DriveSession()
-        this.link == DriveLink.BLUETOOTH && link == DriveLink.ANDROID_AUTO -> DriveSession(link)
+        link == null && (this.link != null || pause == DrivePause.UNTIL_RECONNECT) -> DriveSession()
+        this.link == DriveLink.BLUETOOTH && link == DriveLink.ANDROID_AUTO && pause == DrivePause.UNTIL_RECONNECT -> DriveSession(link)
         else -> copy(link = link)
     }
 
-    fun pauseFor(pause: DrivePause): DriveSession = if (link == null) this else copy(pause = pause)
+    fun pauseFor(pause: DrivePause): DriveSession =
+        if (pause == DrivePause.UNTIL_RECONNECT && link == null) this else copy(pause = pause)
 
-    fun screenOff(): DriveSession = if (pause == DrivePause.UNTIL_LOCK) copy(pause = DrivePause.NONE) else this
+    fun resumeAfterLock(): DriveSession = if (pause == DrivePause.UNTIL_LOCK) copy(pause = DrivePause.NONE) else this
 }
