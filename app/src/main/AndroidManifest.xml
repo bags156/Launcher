@@ -18,6 +18,9 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Optional, for modes that switch on when the car connects. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Optional, while Launcher is visible, for modes that switch on at a saved place. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- "Set alarm for 6:30" and "Start a 5 min timer" from search. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Android 15's private space appears in the drawer when it's unlocked (home apps only). -->

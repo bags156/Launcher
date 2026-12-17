@@ -226,7 +226,7 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
             }
             ActionKind.MODE_NEXT, ActionKind.MODE_PREV -> {
                 val id = ModeResolver.step(data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value,
-                    if (action.kind == ActionKind.MODE_NEXT) 1 else -1, app.drive.session.value)
+                    if (action.kind == ActionKind.MODE_NEXT) 1 else -1, app.drive.session.value, app.locations.inside.value)
                 if (id == data.manualMode) false else {
                     store.update { it.copy(manualMode = id, manualAt = System.currentTimeMillis()) }
                     val shown = app.currentMode(store.data)

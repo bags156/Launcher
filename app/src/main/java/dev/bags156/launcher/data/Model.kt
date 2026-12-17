@@ -17,7 +17,9 @@ enum class AppsDisplay { ROW, GRID, FOLDER }
 enum class Gesture { SWIPE_UP, SWIPE_DOWN, DOUBLE_TAP, SWIPE_LEFT, SWIPE_RIGHT, ROWS_LEFT, ROWS_RIGHT, CLOCK_TAP, DATE_TAP }
 enum class ActionKind { NONE, DRAWER, SEARCH, NOTIFICATIONS, QUICK_SETTINGS, LOCK, APP, EDIT, MODES, DND, MODE_NEXT, MODE_PREV, ALARMS, CALENDAR }
 enum class BackgroundKind { BLACK, PHOTO, WALLPAPER }
-enum class TriggerKind { MANUAL, TIME, BLUETOOTH, DND }
+enum class TriggerKind { MANUAL, TIME, BLUETOOTH, DND, LOCATION }
+
+internal const val MORNING_MODE_ID = "morning"
 
 data class Block(
     val id: String,
@@ -40,6 +42,8 @@ data class Background(
     val blur: Int = 0,
 )
 
+data class ModePlace(val latitude: Double, val longitude: Double, val radiusMeters: Int = 200)
+
 data class Mode(
     val id: String,
     val name: String,
@@ -60,6 +64,9 @@ data class Mode(
     val focusApps: List<String> = emptyList(),
     /** The minimal look: thin clock and your pinned apps as a list of names, nothing else. */
     val minimal: Boolean = false,
+    /** Null follows the preset default. Otherwise, explicitly use or stop using the main mode's pins. */
+    val shareMainPins: Boolean? = null,
+    val place: ModePlace? = null,
 )
 
 data class GestureAction(val kind: ActionKind, val app: String = "")
@@ -128,8 +135,11 @@ data class LauncherData(
     val presetVersion: Int = 0,
 ) {
     fun mode(id: String): Mode? = modes.firstOrNull { it.id == id }
-    /** A minimal mode with no apps of its own shows the first mode's. */
-    fun pinnedOwner(mode: Mode): Mode = if (mode.minimal && mode.dock.isEmpty()) modes.firstOrNull() ?: mode else mode
+    /** Morning and minimal modes without their own apps share the first mode's pins by default. */
+    fun pinnedOwner(mode: Mode): Mode {
+        val share = mode.shareMainPins ?: (mode.id == MORNING_MODE_ID || (mode.minimal && mode.dock.isEmpty()))
+        return if (share) modes.firstOrNull() ?: mode else mode
+    }
     fun pinnedOf(mode: Mode): List<String> = pinnedOwner(mode).dock
     fun pinnedLimit(): Int = settings.pinnedRows * settings.columns
     fun favoritesLimit(): Int = settings.favoriteRows * settings.columns
@@ -202,7 +212,7 @@ fun defaultModes(): List<Mode> {
     val blocks = defaultBlocks()
     return listOf(
         Mode(id = "everyday", name = "Everyday", icon = "home", blocks = blocks, background = Background()),
-        Mode(id = "morning", name = "Morning", icon = "sunrise", trigger = TriggerKind.TIME,
+        Mode(id = MORNING_MODE_ID, name = "Morning", icon = "sunrise", trigger = TriggerKind.TIME,
             startMin = 6 * 60, endMin = 9 * 60, enabled = false, blocks = blocks.map { it.copy(id = newId()) }),
         Mode(id = "work", name = "Workday", icon = "briefcase", trigger = TriggerKind.TIME,
             days = 0b0011111, startMin = 9 * 60, endMin = 17 * 60, enabled = false,
@@ -273,6 +283,18 @@ fun Mode.toJson(): JSONObject = JSONObject()
     .put("background", background?.toJson() ?: JSONObject.NULL)
     .put("focusApps", focusApps.toJsonArray())
     .put("minimal", minimal)
+    .put("shareMainPins", shareMainPins ?: JSONObject.NULL)
+    .put("place", place?.let {
+        JSONObject().put("latitude", it.latitude).put("longitude", it.longitude).put("radiusMeters", it.radiusMeters)
+    } ?: JSONObject.NULL)
+
+private fun placeFromJson(o: JSONObject?): ModePlace? {
+    if (o == null) return null
+    val lat = o.optDouble("latitude")
+    val lon = o.optDouble("longitude")
+    if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+    return ModePlace(lat, lon, o.optInt("radiusMeters", 200).coerceIn(100, 1000))
+}
 
 fun modeFromJson(o: JSONObject): Mode {
     val blocksJson = o.optJSONArray("blocks")
@@ -294,6 +316,8 @@ fun modeFromJson(o: JSONObject): Mode {
         background = if (o.isNull("background")) null else backgroundFromJson(o.optJSONObject("background")),
         focusApps = o.optJSONArray("focusApps").strings(),
         minimal = o.optBoolean("minimal", false),
+        shareMainPins = if (o.isNull("shareMainPins")) null else o.optBoolean("shareMainPins"),
+        place = placeFromJson(o.optJSONObject("place")),
     )
 }
 
