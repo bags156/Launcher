@@ -477,8 +477,8 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
             when (m.trigger) {
                 TriggerKind.MANUAL -> Text("Pick it from the mode button at the top of your home screen.", style = Type.small)
                 TriggerKind.DND -> Text(
-                    "Turns on the moment Do Not Disturb does, including Bedtime when it uses Do Not Disturb, and off with it. " +
-                        "It wins over other modes unless you pick one by hand after turning Do Not Disturb on.",
+                    "Follows Do Not Disturb, including when Bedtime turns it on. Workday and modes you pick " +
+                        "while Do Not Disturb is on can take priority.",
                     style = Type.small.copy(lineHeight = 19.sp),
                 )
                 TriggerKind.TIME -> {

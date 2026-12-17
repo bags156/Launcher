@@ -243,12 +243,14 @@ wait_for_drive off
 # Save a place through Workday settings, then enter and leave it with GPS fixes from the emulator.
 wait_for_location_mode() {
   local expected=$1 latitude=$2
+  local marker="content-desc=\"Mode: $expected\""
+  if [ "$expected" = Quiet ]; then marker='text="Do Not Disturb"'; fi
   for attempt in 1 2 3 4 5 6 7 8; do
     adb emu geo fix -122.084 "$latitude" > /dev/null || exit 1
     sleep 3
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
     adb shell cat /sdcard/ui.xml > ui.xml
-    if grep -q "content-desc=\"Mode: $expected\"" ui.xml; then return 0; fi
+    if grep -Fq "$marker" ui.xml; then return 0; fi
   done
   shoot location-mode-failed 0
   echo "Expected mode $expected after GPS update"
@@ -279,6 +281,10 @@ if ! grep -q 'content-desc="Clock"' ui.xml; then
   exit 1
 fi
 shoot 41-location-workday 0
+adb shell cmd notification set_dnd on || exit 1
+wait_for_location_mode Workday 37.422
+wait_for_location_mode Quiet 37.432
+adb shell cmd notification set_dnd off || exit 1
 wait_for_location_mode Everyday 37.432
 demo --es screen modes
 tap_text "Workday mode" exact || exit 1

@@ -252,6 +252,28 @@ class DataTest {
         assertEquals(everyday.id, ModeResolver.resolve(manual, midday, emptySet(), places = atWork).id)
     }
 
+    @Test fun workdayKeepsItsLayoutDuringDoNotDisturb() {
+        val scheduled = LauncherData(modes = defaultModes().map {
+            if (it.id == "work") it.copy(enabled = true) else it
+        })
+        val midday = LocalDateTime.of(2026, 12, 17, 12, 0)
+        val evening = midday.withHour(20)
+        val dnd = 5_000L
+        assertEquals("work", ModeResolver.resolve(scheduled, midday, emptySet(), dnd).id)
+        assertEquals("quiet", ModeResolver.resolve(scheduled, evening, emptySet(), dnd).id)
+
+        val placed = scheduled.copy(modes = scheduled.modes.map {
+            if (it.id == "work") it.copy(trigger = TriggerKind.LOCATION, place = ModePlace(10.25, -20.5)) else it
+        })
+        val matching = ModeResolver.resolve(placed, evening, emptySet(), dnd, places = setOf("work"))
+        assertEquals("work", matching.id)
+        assertFalse(matching.minimal)
+        assertEquals("quiet", ModeResolver.resolve(placed, evening, emptySet(), dnd).id)
+
+        val picked = placed.copy(manualMode = "work", manualAt = dnd - 1)
+        assertEquals("work", ModeResolver.resolve(picked, evening, emptySet(), dnd).id)
+    }
+
     @Test fun swipingOnTheAppRowsStepsThroughEnabledModes() {
         val modes = listOf(
             Mode(id = "everyday", name = "Everyday"),
