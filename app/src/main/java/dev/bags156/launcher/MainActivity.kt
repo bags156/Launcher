@@ -34,7 +34,6 @@ import dev.bags156.launcher.data.BlockType
 import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.data.DRIVE_MODE_ID
 import dev.bags156.launcher.data.Profile
-import dev.bags156.launcher.data.TriggerKind
 import dev.bags156.launcher.data.newId
 import dev.bags156.launcher.search.SearchFilter
 import dev.bags156.launcher.system.Bluetooth
@@ -49,7 +48,6 @@ import dev.bags156.launcher.ui.UiState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -97,11 +95,7 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                app.store.state.map { data ->
-                    data.modes.drop(1).any { it.enabled && it.trigger == TriggerKind.LOCATION && it.place != null }
-                }.distinctUntilChanged().collectLatest { tracking ->
-                    if (tracking) app.locations.watch()
-                }
+                app.locations.watch()
             }
         }
 
@@ -171,6 +165,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        app.locations.prepareForHome()
         runCatching { app.widgetHost.startListening() }
     }
 

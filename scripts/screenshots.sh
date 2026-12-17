@@ -158,7 +158,7 @@ wait_for_drive() {
 
 sleep_and_wake() {
   adb shell input keyevent KEYCODE_SLEEP
-  sleep 1
+  sleep "${1:-1}"
   adb shell input keyevent KEYCODE_WAKEUP
   adb shell wm dismiss-keyguard
   adb shell input keyevent KEYCODE_HOME
@@ -281,6 +281,15 @@ if ! grep -q 'content-desc="Clock"' ui.xml; then
   exit 1
 fi
 shoot 41-location-workday 0
+# Wake after the normal GPS cache window without injecting a new fix.
+sleep_and_wake 32
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+adb shell cat /sdcard/ui.xml > ui.xml
+if ! grep -Fq 'content-desc="Mode: Workday"' ui.xml; then
+  shoot workday-unlock-failed 0
+  echo "Expected Workday on Home after unlock without a new GPS fix"
+  exit 1
+fi
 adb shell cmd notification set_dnd on || exit 1
 wait_for_location_mode Workday 37.422
 wait_for_location_mode Quiet 37.432
