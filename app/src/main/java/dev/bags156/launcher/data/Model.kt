@@ -19,6 +19,8 @@ enum class ActionKind { NONE, DRAWER, SEARCH, NOTIFICATIONS, QUICK_SETTINGS, LOC
 enum class BackgroundKind { BLACK, PHOTO, WALLPAPER }
 enum class TriggerKind { MANUAL, TIME, BLUETOOTH, DND, LOCATION }
 
+internal const val WORKDAY_MODE_ID = "work"
+
 data class Block(
     val id: String,
     val type: BlockType,
@@ -200,7 +202,7 @@ fun defaultBlocks(): List<Block> = listOf(
     Block(id = newId(), type = BlockType.MEDIA),
 )
 
-/** Goes minimal whenever Do Not Disturb is on. */
+/** The minimal layout for Do Not Disturb. */
 fun quietMode(): Mode = Mode(
     id = "quiet", name = "Quiet", icon = "quiet", trigger = TriggerKind.DND, minimal = true,
     background = Background(BackgroundKind.BLACK), blocks = listOf(Block(id = newId(), type = BlockType.CLOCK)),
@@ -212,7 +214,7 @@ fun defaultModes(): List<Mode> {
         Mode(id = "everyday", name = "Everyday", icon = "home", blocks = blocks, background = Background()),
         Mode(id = "morning", name = "Morning", icon = "sunrise", trigger = TriggerKind.TIME,
             startMin = 6 * 60, endMin = 9 * 60, enabled = false, blocks = blocks.map { it.copy(id = newId()) }),
-        Mode(id = "work", name = "Workday", icon = "briefcase", trigger = TriggerKind.TIME,
+        Mode(id = WORKDAY_MODE_ID, name = "Workday", icon = "briefcase", trigger = TriggerKind.TIME,
             days = 0b0011111, startMin = 9 * 60, endMin = 17 * 60, enabled = false,
             blocks = blocks.map { it.copy(id = newId()) }),
         Mode(id = "study", name = "Study", icon = "book", blocks = listOf(Block(id = newId(), type = BlockType.CLOCK))),

@@ -3,8 +3,8 @@ package dev.bags156.launcher.data
 import java.time.LocalDateTime
 
 /**
- * Android Auto can select Drive first. Otherwise Do Not Disturb wins unless a mode was selected
- * after it came on, followed by a manual choice, Bluetooth, a matching place, a schedule, or the first mode.
+ * Android Auto can select Drive first. Quiet can override the usual mode while Do Not Disturb is
+ * on, except for Workday or a mode picked after Do Not Disturb began.
  *
  * [dndSince] is when Do Not Disturb came on, or 0 while it's off.
  */
@@ -24,16 +24,15 @@ object ModeResolver {
         }
         val manual = if (data.manualMode.isNotEmpty()) modes.firstOrNull { it.id == data.manualMode } else null
         val quiet = if (dndSince > 0L) modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.DND } else null
-        if (manual != null && (quiet == null || data.manualAt >= dndSince)) return manual
-        if (quiet != null) return quiet
-        modes.drop(1).firstOrNull {
+        if (manual != null && (quiet == null || manual.id == WORKDAY_MODE_ID || data.manualAt >= dndSince)) return manual
+        val automatic = modes.drop(1).firstOrNull {
             it.enabled && it.trigger == TriggerKind.BLUETOOTH && it.btAddress.isNotEmpty() &&
                 connectedBt.any { a -> a.equals(it.btAddress, ignoreCase = true) }
-        }?.let { return it }
-        modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.LOCATION && it.place != null && it.id in places }
-            ?.let { return it }
-        modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.TIME && inWindow(it, now) }?.let { return it }
-        return modes.first()
+        } ?: modes.drop(1).firstOrNull {
+            it.enabled && it.trigger == TriggerKind.LOCATION && it.place != null && it.id in places
+        } ?: modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.TIME && inWindow(it, now) }
+        if (automatic?.id == WORKDAY_MODE_ID) return automatic
+        return quiet ?: automatic ?: modes.first()
     }
 
     /** Whether [now] falls in the mode's daily window. Windows may cross midnight (23:00 to 6:00). */
