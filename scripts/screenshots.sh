@@ -142,7 +142,11 @@ wait_for_drive() {
     adb shell cat /sdcard/ui.xml > ui.xml
     if grep -q 'package="dev.bags156.launcher"' ui.xml; then
       actual=off
-      if grep -q 'text="Android Auto connected"' ui.xml; then actual=on; fi
+      if grep -q 'text="Android Auto connected"' ui.xml; then
+        actual=on
+      elif grep -q 'text="Use phone"' ui.xml; then
+        actual=manual
+      fi
       if [ "$actual" = "$expected" ]; then return 0; fi
     fi
     sleep 1
@@ -174,6 +178,17 @@ demo --es screen home --es background photo
 shoot 02-home-glass 5
 adb shell input keyevent KEYCODE_HOME
 shoot 02b-home-after-home-key 3
+
+# Use phone also pauses Drive when it was picked by hand and there is no car connection.
+demo --ez androidAuto false
+tap_text "Mode: Everyday" exact || exit 1
+tap_text "Drive" exact || exit 1
+wait_for_drive manual
+tap_text "Use phone" exact || exit 1
+wait_for_drive off
+sleep_and_wake
+wait_for_drive manual
+demo --es screen home --es background photo
 
 # Simulated Android Auto connection. The actual home UI handles the tiles and session controls.
 demo --ez androidAuto true
@@ -208,7 +223,18 @@ adb shell am force-stop "$PKG"
 demo --ez androidAuto true
 wait_for_drive off
 demo --ez androidAuto false
-sleep 4
+trip_ended=false
+for attempt in {1..12}; do
+  if adb exec-out run-as "$PKG" cat shared_prefs/drive_session.xml | grep -q 'name="skipped" value="false"'; then
+    trip_ended=true
+    break
+  fi
+  sleep 1
+done
+if [ "$trip_ended" != true ]; then
+  echo "Expected disconnect to clear Skip this trip"
+  exit 1
+fi
 demo --ez androidAuto true
 wait_for_drive on
 demo --ez androidAuto false --ez disableDrive true

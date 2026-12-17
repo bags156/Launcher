@@ -69,7 +69,7 @@ class DriveConnection(context: Context, store: Store, scope: CoroutineScope) {
 
     fun usePhone() = update(_session.value.pauseFor(DrivePause.UNTIL_LOCK))
     fun skipTrip() = update(_session.value.pauseFor(DrivePause.UNTIL_RECONNECT))
-    fun screenOff() = update(_session.value.screenOff())
+    fun resumeAfterLock() = update(_session.value.resumeAfterLock())
     fun resume() = update(_session.value.copy(pause = DrivePause.NONE))
 
     internal fun simulateProjection(connected: Boolean) {

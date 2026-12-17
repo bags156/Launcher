@@ -23,12 +23,12 @@ class DriveTest {
         assertEquals(DRIVE_MODE_ID, ModeResolver.resolve(selected, now, emptySet(), 5_000L, projected).id)
         val paused = projected.pauseFor(DrivePause.UNTIL_LOCK)
         assertEquals("study", ModeResolver.resolve(selected, now, emptySet(), 5_000L, paused).id)
-        assertEquals(DRIVE_MODE_ID, ModeResolver.resolve(selected, now, emptySet(), 5_000L, paused.screenOff()).id)
+        assertEquals(DRIVE_MODE_ID, ModeResolver.resolve(selected, now, emptySet(), 5_000L, paused.resumeAfterLock()).id)
         assertEquals("quiet", ModeResolver.resolve(data, now, emptySet(), 5_000L, paused).id)
     }
 
     @Test fun skipSurvivesLockAndClearsOnDisconnect() {
-        val skip = projected.pauseFor(DrivePause.UNTIL_RECONNECT).screenOff()
+        val skip = projected.pauseFor(DrivePause.UNTIL_RECONNECT).resumeAfterLock()
         assertEquals("everyday", ModeResolver.resolve(data.copy(manualMode = DRIVE_MODE_ID), now, setOf("car"), drive = skip).id)
         val disconnected = skip.withLink(null)
         assertEquals("everyday", ModeResolver.resolve(data, now, emptySet(), drive = disconnected).id)
@@ -42,6 +42,20 @@ class DriveTest {
         val bluetoothOnly = data.copy(settings = data.settings.copy(driveAndroidAuto = false))
         assertEquals("everyday", ModeResolver.resolve(bluetoothOnly, now, emptySet(), drive = projected).id)
         assertEquals(DRIVE_MODE_ID, ModeResolver.resolve(bluetoothOnly, now, setOf("car")).id)
+    }
+
+    @Test fun manuallySelectedDriveCanPauseWithoutACarConnection() {
+        val selected = data.copy(manualMode = DRIVE_MODE_ID)
+        val paused = DriveSession().pauseFor(DrivePause.UNTIL_LOCK).withLink(null)
+        assertEquals("everyday", ModeResolver.resolve(selected, now, emptySet(), drive = paused).id)
+        assertEquals(DRIVE_MODE_ID, ModeResolver.resolve(selected, now, emptySet(), drive = paused.resumeAfterLock()).id)
+    }
+
+    @Test fun usePhoneStaysActiveWhenAndroidAutoTakesOverFromBluetooth() {
+        val paused = DriveSession(DriveLink.BLUETOOTH).pauseFor(DrivePause.UNTIL_LOCK)
+        val projecting = paused.withLink(DriveLink.ANDROID_AUTO)
+        assertEquals(DrivePause.UNTIL_LOCK, projecting.pause)
+        assertEquals(projected, projecting.resumeAfterLock())
     }
 
     @Test fun androidAutoReconnectResumesDriveEvenIfCarBluetoothStayedConnected() {
