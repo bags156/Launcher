@@ -1,0 +1,2 @@
+--------- beginning of main
+12-18 21:28:53.420  7447  7447 D LauncherGestures: drawer animateTo 1.0 from 0.85909235 v=0.0
