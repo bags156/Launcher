@@ -14,12 +14,19 @@ Android 10 and newer.
 - **Glass over your photo.** Every surface is frosted glass over your own picture, and the accent
   comes from it. Or pure black.
 - **Modes.** Each mode has its own blocks, pinned apps, background and, optionally, its own short
-  list of apps. Modes switch on by schedule (Morning, Workday, Night), at a saved place, when your
-  car's Bluetooth connects (Drive), when you pick them (Study), or with Do Not Disturb (Quiet).
+  list of apps. Modes switch on by schedule (Morning, Workday, Night), at a saved place, during
+  calendar events, when your car's Bluetooth connects (Drive), when you pick them (Study), or with
+  Do Not Disturb (Quiet).
   Any mode can stay on during Do Not Disturb; Workday and Drive do by default.
 - **Minimal on Do Not Disturb.** Quiet turns the home screen into a thin clock and a short list of
-  app names of its own; the drawer lists names only. Long-press to reorder, remove or add names.
-  Any mode can go minimal.
+  app names of its own; the drawer lists names only. Long-press to reorder, remove or add names;
+  swipe them sideways for your most-used apps. Any mode can go minimal.
+- **A most-used row that knows the time.** It ranks apps by what you open at this hour (weekdays
+  and weekends apart) and in this mode, with old habits fading over a few weeks. Swipe it sideways
+  for the next apps; your pinned rows stay put.
+- **A pause before distracting apps.** Mark apps distracting and turn the pause on in modes such as
+  Quiet or Workday: opening one shows a breathing circle first, with Open after a few seconds.
+- **What you missed.** When Do Not Disturb ends, a card on home sums up what came in, by app.
 - **Drive.** Enable it in Modes for a black home screen with a thin clock and four configurable
   shortcuts. Android Auto can turn it on, and the selected car's Bluetooth still works. Use phone
   restores your usual launcher until you lock. Skip this trip waits for the next connection.
@@ -37,7 +44,7 @@ Android 10 and newer.
   pure black, your own photo with dim and blur, or the system wallpaper. Drawer columns, labels,
   status bar.
 - **Gestures.** Swipe up or down for apps (you choose), double-tap to lock, swipes for
-  notifications, quick settings, a mode menu or any app.
+  notifications, quick settings, a mode menu or any app. Any gesture can open your apps too.
 - **Everything else from Kvaesitso you'd miss.** Hidden apps, rename, tags, per-app shortcuts,
   notification dots, work profile and private space sections, backup and restore.
 
@@ -56,7 +63,7 @@ make it your home app when it asks.
 
 Optional switches it will point you to:
 
-- **Notification access**: notification dots and the music block.
+- **Notification access**: notification dots, the music block and the What you missed card.
 - **Accessibility**: double-tap to lock. On Android 13 and newer, sideloaded apps first need
   App info › ⋮ › Allow restricted settings. OnePlus sometimes turns accessibility off after it
   stops an app in the background; Gestures shows when that has happened.

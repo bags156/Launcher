@@ -589,15 +589,99 @@ shoot 26e-swipe-after-search 3
 adb shell dumpsys input_method | grep -E "mInputShown|mIsInputViewShown" > "$OUT/keyboard-after-search-then-swipe.txt" 2>&1 || true
 adb shell input keyevent KEYCODE_HOME; sleep 2
 
-# Sideways across the app rows: next mode, then back to automatic.
+# Sideways across the pinned rows: next mode, then back to automatic. Sideways on the most-used
+# row flips it to the next apps instead.
+most_used() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > ui.xml
+  python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+for n in ET.parse("ui.xml").iter("node"):
+    d = n.get("content-desc") or ""
+    if d.startswith("Most used, page"):
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        print(x1, y1, x2, y2, d)
+        break
+PY
+}
+has_desc() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > ui.xml
+  grep -Fq "content-desc=\"$1" ui.xml
+}
 demo --es screen home
 sleep 2
-adb shell input swipe $((W * 85 / 100)) $((H * 80 / 100)) $((W * 15 / 100)) $((H * 80 / 100)) 300
+read -r MX1 MY1 MX2 MY2 MDESC <<< "$(most_used)"
+if [ -z "$MY2" ]; then shoot most-used-missing 0; echo "Expected the most-used row"; exit 1; fi
+echo "most used: $MDESC"
+PIN_Y=$((MY1 - 110))
+adb shell input swipe $((W * 85 / 100)) $PIN_Y $((W * 15 / 100)) $PIN_Y 300
 shoot 27-rows-swipe-left 2
 adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout-after-rows-left.txt" 2>&1 || true
-adb shell input swipe $((W * 15 / 100)) $((H * 80 / 100)) $((W * 85 / 100)) $((H * 80 / 100)) 300
+adb shell input swipe $((W * 15 / 100)) $PIN_Y $((W * 85 / 100)) $PIN_Y 300
 shoot 27b-rows-swipe-right 2
 adb shell "run-as $PKG cat files/launcher.json" > "$OUT/layout-after-rows-right.txt" 2>&1 || true
+demo --es screen home
+sleep 2
+read -r MX1 MY1 MX2 MY2 MDESC <<< "$(most_used)"
+case "$MDESC" in *"page 1 of 1") shoot most-used-one-page 0; echo "Expected more than one page of most-used apps"; exit 1;; esac
+ROW_Y=$(((MY1 + MY2) / 2))
+adb shell input swipe $((W * 80 / 100)) $ROW_Y $((W * 20 / 100)) $ROW_Y 300
+sleep 1
+read -r _ _ _ _ MDESC2 <<< "$(most_used)"
+shoot 27c-most-used-page-2 0
+case "$MDESC2" in *"page 2 of"*) ;; *) echo "Expected page 2 after swiping the most-used row, got: $MDESC2"; exit 1;; esac
+adb shell input swipe $((W * 20 / 100)) $ROW_Y $((W * 80 / 100)) $ROW_Y 300
+sleep 1
+read -r _ _ _ _ MDESC3 <<< "$(most_used)"
+case "$MDESC3" in *"page 1 of"*) ;; *) echo "Expected page 1 after swiping back, got: $MDESC3"; exit 1;; esac
+
+# A distracting app waits behind the pause screen; Not now goes back home.
+demo --es pauseApp com.android.chrome
+demo --es screen home
+sleep 2
+tap_text "Chrome" exact || exit 1
+sleep 1
+if ! has_desc "Pause before Chrome"; then shoot pause-missing 0; echo "Expected the pause screen before Chrome"; exit 1; fi
+shoot 27d-pause 0
+sleep 5
+shoot 27e-pause-ready 0
+grep -q 'text="Open Chrome"' ui.xml || { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml > ui.xml; }
+if ! grep -q 'text="Open Chrome"' ui.xml; then echo "Expected Open Chrome after the countdown"; exit 1; fi
+tap_text "Not now" exact || exit 1
+sleep 1
+if has_desc "Pause before Chrome"; then echo "Not now should close the pause screen"; exit 1; fi
+demo --es pauseApp none
+
+# A mode during calendar events: Study turns on while a (pretend) event is happening.
+demo --es screen modes
+tap_text "Study" exact || exit 1
+tap_text "During calendar events" exact || exit 1
+sleep 1
+shoot 27f-calendar-trigger 0
+adb shell input keyevent KEYCODE_HOME
+demo --es calendarEvent Client
+demo --es screen home
+sleep 2
+if ! has_desc "Mode: Study"; then shoot calendar-mode-failed 0; echo "Expected Study during the event"; exit 1; fi
+shoot 27g-calendar-study 0
+demo --es calendarEvent none
+sleep 2
+if ! has_desc "Mode: Everyday"; then shoot calendar-end-failed 0; echo "Expected Everyday after the event"; exit 1; fi
+demo --es screen modes
+tap_text "Study" exact || exit 1
+tap_text "When I pick it" exact || exit 1
+adb shell input keyevent KEYCODE_HOME
+
+# Swipe right set to open apps, alongside the usual swipe up.
+demo --es screen home --es gesture SWIPE_RIGHT=DRAWER
+sleep 2
+adb shell input swipe $((W * 15 / 100)) $((H * 40 / 100)) $((W * 85 / 100)) $((H * 40 / 100)) 250
+sleep 2
+if ! has_desc "Launcher settings"; then shoot swipe-right-apps-failed 0; echo "Expected swipe right to open apps"; exit 1; fi
+shoot 27h-swipe-right-apps 0
+adb shell input keyevent KEYCODE_HOME
+demo --es screen home --es gesture SWIPE_RIGHT=NONE
 
 # Tap the clock: alarms. Tap the date: calendar.
 demo --es screen home
@@ -639,9 +723,14 @@ adb shell settings get global zen_mode > "$OUT/zen-after-second-swipe.txt" 2>&1 
 demo --es screen home --es gesture SWIPE_LEFT=NONE
 
 # Do Not Disturb: the home screen should morph to the minimal look, and back when it's off.
+adb shell cmd notification allow_listener "$PKG/$PKG.system.NotificationWatcher" || true
 demo --es screen home
 sleep 2
 adb shell cmd notification set_dnd on
+sleep 1
+# Two notifications arrive while it's on, for the card afterwards.
+adb shell cmd notification post -t "Lunch" missed-1 "Free at noon?" > /dev/null || true
+adb shell cmd notification post -t "Invoice" missed-2 "Ready to review" > /dev/null || true
 shoot 24a-dnd-morphing 0
 shoot 24-dnd-minimal 3
 # Arrange the minimal home: long-press empty space, drag the first name down two places, Done.
@@ -689,5 +778,11 @@ adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell cmd notification set_dnd off
 shoot 26a-dnd-off-morphing 0
 shoot 26-dnd-off 3
+if ! has_desc "What you missed"; then echo "Expected the What you missed card after Do Not Disturb"; exit 1; fi
+grep -q 'content-desc="Shell, 2"' ui.xml || { echo "Expected two notifications from Shell on the card"; exit 1; }
+tap_text "Dismiss" exact || exit 1
+sleep 1
+if has_desc "What you missed"; then echo "Dismiss should hide the card"; exit 1; fi
+adb shell cmd notification unpost -i missed-1 > /dev/null 2>&1 || true
 
 adb logcat -d -t 400 | grep -E "AndroidRuntime|FATAL|LauncherWidgets|ActivityTaskManager.*(launcher|deskclock)" > "$OUT/logcat.txt" || true

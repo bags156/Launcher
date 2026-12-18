@@ -295,15 +295,15 @@ class MainActivity : ComponentActivity() {
 object Demo {
     fun apply(activity: MainActivity, app: LauncherApp, ui: UiState, intent: Intent) {
         if (intent.hasExtra("calendarEvent")) {
-            // A pretend event happening now ("" for none), for the calendar trigger.
+            // A pretend event happening now ("none" for none), for the calendar trigger.
             val title = intent.getStringExtra("calendarEvent").orEmpty()
-            app.calendar.simulated = if (title.isEmpty()) emptyList()
+            app.calendar.simulated = if (title.isEmpty() || title == "none") emptyList()
             else listOf(dev.bags156.launcher.data.EventNow(title, busy = true, allDay = false))
             ui.reset()
             return
         }
         if (intent.hasExtra("pauseApp")) {
-            // Marks an app distracting and turns the pause on in the main mode.
+            // Marks an app distracting and turns the pause on in the main mode ("none" undoes it).
             val pkg = intent.getStringExtra("pauseApp").orEmpty()
             val key = app.apps.apps.value.firstOrNull { it.pkg == pkg }?.key
             app.store.update { d ->

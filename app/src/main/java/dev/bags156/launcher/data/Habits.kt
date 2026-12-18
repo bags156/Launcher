@@ -38,7 +38,7 @@ object Habits {
     /** What an app's old launch count is worth before any habits were kept. */
     fun seed(count: Int, lastUsed: Long?, now: Long): AppHabit? {
         if (count <= 0) return null
-        return AppHabit(score = count.coerceAtMost(40).toDouble(), updated = lastUsed ?: (now - 30L * 24 * 3600_000))
+        return AppHabit(score = count.coerceAtMost(150).toDouble(), updated = lastUsed ?: (now - 30L * 24 * 3600_000))
     }
 
     /** One more launch at [time] in [modeId]. */
