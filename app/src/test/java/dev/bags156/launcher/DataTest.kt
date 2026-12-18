@@ -274,6 +274,77 @@ class DataTest {
         assertEquals("work", ModeResolver.resolve(picked, evening, emptySet(), dnd).id)
     }
 
+    @Test fun stayingOnDuringDoNotDisturbIsASettingPerMode() {
+        val midday = LocalDateTime.of(2026, 12, 17, 12, 0)
+        val dnd = 5_000L
+        val office = Mode(id = "m-office", name = "Office", trigger = TriggerKind.TIME, keepOnDnd = true)
+        val renamed = defaultModes().first { it.id == "work" }.copy(name = "Gym", enabled = true, keepOnDnd = false)
+        val data = LauncherData(modes = defaultModes().filterNot { it.id == "work" } + office + renamed)
+        // A mode you made yourself can stay on; the old Workday id alone no longer does.
+        assertEquals(office.id, ModeResolver.resolve(data, midday, emptySet(), dnd).id)
+        val withoutOffice = data.copy(modes = data.modes.filterNot { it.id == office.id })
+        assertEquals("quiet", ModeResolver.resolve(withoutOffice, midday, emptySet(), dnd).id)
+        val picked = withoutOffice.copy(manualMode = renamed.id, manualAt = dnd - 1)
+        assertEquals("quiet", ModeResolver.resolve(picked, midday, emptySet(), dnd).id)
+
+        val restored = launcherDataFromJson(JSONObject(data.toJson().toString()))
+        assertTrue(restored.mode(office.id)!!.keepOnDnd)
+        assertFalse(restored.mode(renamed.id)!!.keepOnDnd)
+    }
+
+    @Test fun olderFilesKeepWorkdayAndDriveOnDuringDoNotDisturb() {
+        val old = LauncherData(modes = defaultModes().map { it.copy(keepOnDnd = false) }).toJson().put("format", 5)
+        val modes = old.getJSONArray("modes")
+        for (i in 0 until modes.length()) modes.getJSONObject(i).remove("keepOnDnd")
+        val restored = launcherDataFromJson(old)
+        assertEquals(setOf("work", DRIVE_MODE_ID), restored.modes.filter { it.keepOnDnd }.map { it.id }.toSet())
+        assertEquals(setOf("work", DRIVE_MODE_ID), defaultModes().filter { it.keepOnDnd }.map { it.id }.toSet())
+    }
+
+    @Test fun aModesOwnPinsAreReportedWhileItSharesEverydays() {
+        val everyday = Mode(id = "everyday", name = "Everyday", dock = listOf("phone", "maps"))
+        val morning = Mode(id = "morning", name = "Morning", dock = listOf("news", "weather"))
+        val same = Mode(id = "same", name = "Same", dock = everyday.dock)
+        val data = LauncherData(modes = listOf(everyday, morning, same, Mode(id = "empty", name = "Empty")))
+        assertEquals(morning.dock, data.hiddenOwnPins(morning))
+        assertTrue(data.hiddenOwnPins(same).isEmpty())
+        assertTrue(data.hiddenOwnPins(data.mode("empty")!!).isEmpty())
+        assertTrue(data.hiddenOwnPins(everyday).isEmpty())
+        val separate = morning.copy(shareMainPins = false)
+        assertTrue(data.copy(modes = listOf(everyday, separate)).hiddenOwnPins(separate).isEmpty())
+    }
+
+    @Test fun quietGetsItsOwnShortListFromTheFirstRow() {
+        val everyday = Mode(id = "everyday", name = "Everyday", dock = (1..10).map { "app$it" })
+        val quiet = defaultModes().first { it.trigger == TriggerKind.DND }
+        assertEquals(false, quiet.shareMainPins)
+        fun load(q: Mode, keepShareKey: Boolean = false): LauncherData {
+            val json = LauncherData(settings = Settings(columns = 5), modes = listOf(everyday, q)).toJson().put("format", 5)
+            if (!keepShareKey) json.getJSONArray("modes").getJSONObject(1).remove("shareMainPins")
+            return launcherDataFromJson(JSONObject(json.toString()))
+        }
+        val upgraded = load(quiet.copy(shareMainPins = null))
+        val own = upgraded.mode(quiet.id)!!
+        assertEquals(quiet.id, upgraded.pinnedOwner(own).id)
+        assertEquals((1..5).map { "app$it" }, upgraded.pinnedOf(own))
+        // Changing Quiet's list leaves Everyday's alone.
+        val edited = upgraded.copy(modes = upgraded.modes.map { if (it.id == quiet.id) it.copy(dock = listOf("app9", "app1")) else it })
+        assertEquals(everyday.dock, edited.pinnedOf(edited.modes.first()))
+        assertEquals(listOf("app9", "app1"), edited.pinnedOf(edited.mode(quiet.id)!!))
+
+        // A Quiet you set to share Everyday's pins keeps sharing.
+        val sharing = load(quiet.copy(shareMainPins = true), keepShareKey = true)
+        assertEquals("everyday", sharing.pinnedOwner(sharing.mode(quiet.id)!!).id)
+        // Saved apps aren't replaced, and other modes aren't seeded.
+        val saved = load(quiet.copy(shareMainPins = null, dock = listOf("app7")))
+        assertEquals(listOf("app7"), saved.pinnedOf(saved.mode(quiet.id)!!))
+        val study = Mode(id = "study", name = "Study", minimal = true, shareMainPins = false)
+        val seeded = dev.bags156.launcher.data.seedMinimalPins(listOf(everyday, study, Mode(id = "x", name = "X", shareMainPins = false)), everyday.dock, 4)
+        assertEquals((1..4).map { "app$it" }, seeded[1].dock)
+        assertTrue(seeded[2].dock.isEmpty())
+        assertEquals(everyday.dock, seeded[0].dock)
+    }
+
     @Test fun swipingOnTheAppRowsStepsThroughEnabledModes() {
         val modes = listOf(
             Mode(id = "everyday", name = "Everyday"),

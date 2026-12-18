@@ -644,6 +644,45 @@ sleep 2
 adb shell cmd notification set_dnd on
 shoot 24a-dnd-morphing 0
 shoot 24-dnd-minimal 3
+# Arrange the minimal home: long-press empty space, drag the first name down two places, Done.
+quiet_dock() {
+  adb shell "run-as $PKG cat files/launcher.json" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(",".join(next(m for m in d["modes"] if m["trigger"] == "DND")["dock"]))'
+}
+adb shell input swipe $((W / 2)) $((H * 42 / 100)) $((W / 2)) $((H * 42 / 100)) 1000
+sleep 1
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+adb shell cat /sdcard/ui.xml > ui.xml
+shoot 24b-minimal-arranging 0
+ROWS=$(python3 - <<'PY'
+import xml.etree.ElementTree as ET, re
+ys = []
+for n in ET.parse("ui.xml").iter("node"):
+    if (n.get("content-desc") or "").startswith("Remove "):
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        ys.append((y1 + y2) // 2)
+print(" ".join(map(str, sorted(ys))))
+PY
+)
+set -- $ROWS
+if [ $# -lt 3 ]; then
+  shoot minimal-arrange-failed 0
+  echo "Expected at least three names while arranging Quiet, got: $ROWS"
+  exit 1
+fi
+BEFORE=$(quiet_dock)
+adb shell input swipe $((W * 30 / 100)) "$1" $((W * 30 / 100)) $(($3 + 20)) 900
+sleep 2
+AFTER=$(quiet_dock)
+shoot 24c-minimal-reordered 0
+python3 - "$BEFORE" "$AFTER" <<'PY'
+import sys
+before, after = (a.split(",") for a in sys.argv[1:3])
+expected = before[1:3] + before[:1] + before[3:]
+assert after == expected, f"before {before}, after {after}"
+PY
+if [ "$?" -ne 0 ]; then exit 1; fi
+tap_text "Done" exact || exit 1
+sleep 1
 adb shell input swipe $((W / 2)) $((H * 60 / 100)) $((W / 2)) $((H * 25 / 100)) 400
 shoot 25-minimal-drawer 3
 adb shell input keyevent KEYCODE_HOME; sleep 2

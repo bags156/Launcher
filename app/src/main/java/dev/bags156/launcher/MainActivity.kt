@@ -35,6 +35,8 @@ import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.data.DRIVE_MODE_ID
 import dev.bags156.launcher.data.Profile
 import dev.bags156.launcher.data.newId
+import dev.bags156.launcher.data.seedMinimalPins
+import dev.bags156.launcher.data.TriggerKind
 import dev.bags156.launcher.search.SearchFilter
 import dev.bags156.launcher.system.Bluetooth
 import dev.bags156.launcher.system.Dnd
@@ -133,7 +135,7 @@ class MainActivity : ComponentActivity() {
                     presetVersion = Preset.VERSION,
                     dockSeeded = true,
                     settings = d.settings.copy(columns = 5, pinnedRows = 2, favoriteRows = 7),
-                    modes = d.modes.mapIndexed { i, m -> if (i == 0) m.copy(dock = home) else m },
+                    modes = seedMinimalPins(d.modes.mapIndexed { i, m -> if (i == 0) m.copy(dock = home) else m }, home, 5),
                     drawerFavorites = favorites,
                 )
             }
@@ -275,7 +277,8 @@ class MainActivity : ComponentActivity() {
         ).distinct()
         val dock = wanted.mapNotNull { pkg -> apps.firstOrNull { it.pkg == pkg && it.profile == Profile.PERSONAL }?.key }
         app.store.update { d ->
-            d.copy(dockSeeded = true, modes = d.modes.map { m -> if (m.dock.isEmpty() && !m.minimal) m.copy(dock = dock) else m })
+            val seeded = d.modes.map { m -> if (m.dock.isEmpty() && !m.minimal) m.copy(dock = dock) else m }
+            d.copy(dockSeeded = true, modes = seedMinimalPins(seeded, dock, dock.size))
         }
     }
 
@@ -314,7 +317,13 @@ object Demo {
             )
             d.copy(
                 settings = d.settings.copy(onboarded = true, name = "Will"),
-                modes = listOf(first.copy(blocks = blocks, dock = dock)) + d.modes.drop(1).map { if (it.id == "study") it.copy(enabled = true) else it },
+                modes = listOf(first.copy(blocks = blocks, dock = dock)) + d.modes.drop(1).map {
+                    when {
+                        it.id == "study" -> it.copy(enabled = true)
+                        it.trigger == TriggerKind.DND -> it.copy(dock = first4)
+                        else -> it
+                    }
+                },
                 usage = used.mapIndexed { i, k -> k to (30 - i * 4) }.toMap() + (dock.firstOrNull()?.let { mapOf(it to 50) } ?: emptyMap()),
                 frequent = emptyList(),
                 drawerFavorites = others.drop(8).take(3),

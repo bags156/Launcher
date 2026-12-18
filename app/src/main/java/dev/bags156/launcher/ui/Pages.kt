@@ -477,8 +477,8 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
             when (m.trigger) {
                 TriggerKind.MANUAL -> Text("Pick it from the mode button at the top of your home screen.", style = Type.small)
                 TriggerKind.DND -> Text(
-                    "Follows Do Not Disturb, including when Bedtime turns it on. Workday and modes you pick " +
-                        "while Do Not Disturb is on can take priority.",
+                    "Follows Do Not Disturb, including when Bedtime turns it on. Modes set to stay on during " +
+                        "Do Not Disturb, and modes you pick while it's on, come first.",
                     style = Type.small.copy(lineHeight = 19.sp),
                 )
                 TriggerKind.TIME -> {
@@ -519,6 +519,13 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
                     }
                 }
             }
+            val dndMode = data.modes.drop(1).firstOrNull { it.trigger == TriggerKind.DND && it.id != m.id }
+            if (m.trigger != TriggerKind.DND && dndMode != null) {
+                Spacer(Modifier.height(10.dp))
+                SettingRow("Stay on during Do Not Disturb", "Keeps this layout instead of switching to ${dndMode.name}") {
+                    Toggle(m.keepOnDnd, { keep -> update { it.copy(keepOnDnd = keep) } }, "Stay on during Do Not Disturb")
+                }
+            }
         }
 
         if (m.id == DRIVE_MODE_ID) return@PageScaffold
@@ -533,8 +540,21 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
             SectionLabel("Home apps")
             val sharing = data.pinnedOwner(m).id == mainMode.id
             val title = "Use ${mainMode.name} pins"
-            SettingRow(title, if (sharing) "Pin changes apply to all modes that share them" else null) {
-                Toggle(sharing, { share -> update { it.copy(shareMainPins = share) } }, title)
+            SettingRow(title, if (sharing) "Pin changes apply to all modes that share them" else "Pin changes here apply only to ${m.name}") {
+                Toggle(sharing, { share ->
+                    update { mm ->
+                        // Opting out with nothing saved starts from the shared pins, not an empty home.
+                        if (share) mm.copy(shareMainPins = true)
+                        else mm.copy(shareMainPins = false, dock = mm.dock.ifEmpty { data.pinnedOf(mainMode) })
+                    }
+                }, title)
+            }
+            val ownNames = data.hiddenOwnPins(m).mapNotNull { key -> actions.apps.byKey(key)?.let { data.labelOf(it.key, it.label) } }
+            if (ownNames.isNotEmpty()) {
+                val listed = if (ownNames.size <= 3) ownNames.joinToString(", ")
+                else ownNames.take(3).joinToString(", ") + " and ${ownNames.size - 3} more"
+                Text("${m.name} also has its own saved pins: $listed. Turn this off to use them.",
+                    style = Type.tiny, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
             }
         }
 
