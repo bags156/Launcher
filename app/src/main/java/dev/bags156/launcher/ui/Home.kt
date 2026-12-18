@@ -886,7 +886,7 @@ private fun AppRows(env: HomeEnv, ui: UiState, actions: Actions, dragOpen: Modif
         val skip = owner.dock.toSet()
         val installed = env.apps.keys
         val ranking = FrequentRow.ranking(env.data, skip, installed, env.mode.id)
-        val first = FrequentRow.shown(env.data.frequent, ranking, skip, installed, cols, env.data.hidden)
+        val first = FrequentRow.shown(env.data.frequent, ranking, skip, installed, cols, env.data.hidden + env.data.notFrequent)
         if (first.isEmpty()) emptyList()
         else (listOf(first) + FrequentRow.morePages(first, ranking, cols, 2)).map { page -> page.mapNotNull { env.apps[it] } }
     }

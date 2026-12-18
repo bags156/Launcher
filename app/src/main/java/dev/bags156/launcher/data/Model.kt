@@ -148,6 +148,8 @@ data class LauncherData(
     val presetVersion: Int = 0,
     /** When and where you open each app, for the most-used row (Habits). */
     val habits: Map<String, AppHabit> = emptyMap(),
+    /** Apps you keep off the most-used row. They stay in the drawer and search. */
+    val notFrequent: Set<String> = emptySet(),
 ) {
     fun mode(id: String): Mode? = modes.firstOrNull { it.id == id }
     /** Regular modes share the first mode's pins unless they have opted out. */
@@ -454,6 +456,7 @@ fun LauncherData.toJson(): JSONObject = JSONObject()
     .put("drawerFavorites", drawerFavorites.toJsonArray())
     .put("presetVersion", presetVersion)
     .put("habits", Habits.toJson(habits, System.currentTimeMillis()))
+    .put("notFrequent", notFrequent.toList().toJsonArray())
 
 /**
  * 2: the keyboard no longer opens with every swipe into the drawer (0.2.0).
@@ -513,6 +516,7 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
         drawerFavorites = o.optJSONArray("drawerFavorites").strings(),
         presetVersion = o.optInt("presetVersion", 0),
         habits = Habits.fromJson(o.optJSONObject("habits")),
+        notFrequent = o.optJSONArray("notFrequent").strings().filter { it.isNotBlank() }.toSet(),
     )
 }
 
@@ -560,7 +564,8 @@ object FrequentRow {
         data: LauncherData, skip: Set<String>, installed: Set<String>,
         modeId: String = "", time: LocalDateTime = LocalDateTime.now(), now: Long = System.currentTimeMillis(),
     ): List<String> {
-        val candidates = (data.habits.keys + data.usage.keys).filter { it !in data.hidden && it !in skip && it in installed }
+        val candidates = (data.habits.keys + data.usage.keys)
+            .filter { it !in data.hidden && it !in data.notFrequent && it !in skip && it in installed }
         return Habits.ranking(data, candidates, now, time, modeId)
     }
 
@@ -577,12 +582,19 @@ object FrequentRow {
         return kept.filterNotNull()
     }
 
-    /** What to show now: the saved row, minus apps since pinned, hidden or uninstalled, topped up live. */
+    /**
+     * What to show now: the saved row, with apps since pinned, hidden or uninstalled replaced in
+     * their slot by the next in the ranking, as [update] will do, so nothing else moves.
+     */
     fun shown(
         saved: List<String>, ranking: List<String>, skip: Set<String>, installed: Set<String>, size: Int,
         hidden: Set<String> = emptySet(),
     ): List<String> {
-        val base = saved.filter { it !in skip && it !in hidden && it in installed }.take(size)
-        return base + ranking.filterNot { it in base }.take(size - base.size)
+        fun ok(key: String) = key !in skip && key !in hidden && key in installed
+        val slots: MutableList<String?> = saved.take(size).map { key -> key.takeIf { ok(it) } }.toMutableList()
+        val fresh = ranking.filter { ok(it) && it !in slots }.iterator()
+        for (i in slots.indices) if (slots[i] == null && fresh.hasNext()) slots[i] = fresh.next()
+        while (slots.size < size && fresh.hasNext()) slots.add(fresh.next())
+        return slots.filterNotNull()
     }
 }

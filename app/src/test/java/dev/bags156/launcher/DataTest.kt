@@ -345,6 +345,25 @@ class DataTest {
         assertEquals(everyday.dock, seeded[0].dock)
     }
 
+    @Test fun appsKeptOffMostUsedLeaveTheRowButNotTheDrawer() {
+        val installed = setOf("a", "b", "c", "d")
+        val data = LauncherData(
+            usage = mapOf("a" to 40, "b" to 30, "c" to 20, "d" to 10),
+            frequent = listOf("a", "b"),
+            notFrequent = setOf("a"),
+        )
+        val ranking = FrequentRow.ranking(data, emptySet(), installed)
+        assertEquals(listOf("b", "c", "d"), ranking)
+        // It leaves the row straight away; the next app takes its slot and the others stay put.
+        assertEquals(listOf("c", "b"), FrequentRow.shown(data.frequent, ranking, emptySet(), installed, 2, data.hidden + data.notFrequent))
+        assertEquals(listOf("c", "b"), FrequentRow.update(data.frequent, ranking, 2))
+        // The drawer's steady ranking and favorites still include it.
+        assertEquals("a", FrequentRow.lifetime(data, emptySet(), installed).first())
+        val back = launcherDataFromJson(JSONObject(data.toJson().toString()))
+        assertEquals(setOf("a"), back.notFrequent)
+        assertTrue(launcherDataFromJson(JSONObject().put("format", dev.bags156.launcher.data.FORMAT)).notFrequent.isEmpty())
+    }
+
     @Test fun swipingOnTheAppRowsStepsThroughEnabledModes() {
         val modes = listOf(
             Mode(id = "everyday", name = "Everyday"),
@@ -397,10 +416,11 @@ class DataTest {
         assertEquals(listOf("A", "B", "C"), FrequentRow.update(listOf("A", "B", "C"), listOf("C", "A", "B"), 3))
         // Empty to start: fills in order of use.
         assertEquals(listOf("X", "Y"), FrequentRow.update(emptyList(), listOf("X", "Y"), 4))
-        // A newly pinned app leaves the row and the next one fills the end.
-        assertEquals(listOf("A", "C", "D"), FrequentRow.shown(listOf("A", "B", "C"), listOf("A", "C", "D"), setOf("B"), setOf("A", "B", "C", "D"), 3))
+        // A newly pinned app leaves the row and the next one takes its slot, as at the next screen-off.
+        assertEquals(listOf("A", "D", "C"), FrequentRow.shown(listOf("A", "B", "C"), listOf("A", "C", "D"), setOf("B"), setOf("A", "B", "C", "D"), 3))
+        assertEquals(listOf("A", "D", "C"), FrequentRow.update(listOf("A", "B", "C"), listOf("A", "C", "D"), 3))
         // An app hidden from the drawer leaves the row right away, not at the next screen-off.
-        assertEquals(listOf("A", "C", "D"), FrequentRow.shown(listOf("A", "K", "C"), listOf("A", "C", "D"), emptySet(), setOf("A", "C", "D", "K"), 3, hidden = setOf("K")))
+        assertEquals(listOf("A", "D", "C"), FrequentRow.shown(listOf("A", "K", "C"), listOf("A", "C", "D"), emptySet(), setOf("A", "C", "D", "K"), 3, hidden = setOf("K")))
         val data = LauncherData(usage = mapOf("a" to 3, "b" to 9, "h" to 20, "gone" to 50), hidden = setOf("h"))
         assertEquals(listOf("b", "a"), FrequentRow.ranking(data, emptySet(), setOf("a", "b", "h")))
     }

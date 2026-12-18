@@ -635,6 +635,34 @@ adb shell input swipe $((W * 20 / 100)) $ROW_Y $((W * 80 / 100)) $ROW_Y 300
 sleep 1
 read -r _ _ _ _ MDESC3 <<< "$(most_used)"
 case "$MDESC3" in *"page 1 of"*) ;; *) echo "Expected page 1 after swiping back, got: $MDESC3"; exit 1;; esac
+# Keep the first most-used app off the row: it leaves straight away and the next app takes its slot.
+row_apps() {
+  python3 - "$MX1" "$MY1" "$MX2" "$MY2" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+x1, y1, x2, y2 = map(int, sys.argv[1:5])
+found = []
+for n in ET.parse("ui.xml").iter("node"):
+    d = n.get("content-desc") or ""
+    if not d or d.startswith("Most used"):
+        continue
+    a, b, c, e = map(int, re.findall(r"\d+", n.get("bounds")))
+    if a >= x1 and c <= x2 and b >= y1 and e <= y2:
+        found.append((a, (a + c) // 2, (b + e) // 2, d))
+for a, x, y, d in sorted(found):
+    print(x, y, d)
+PY
+}
+read -r FX FY FIRST_APP <<< "$(row_apps | head -1)"
+if [ -z "$FIRST_APP" ]; then echo "Expected apps in the most-used row"; exit 1; fi
+echo "keeping $FIRST_APP off most used"
+adb shell input swipe "$FX" "$FY" "$FX" "$FY" 900
+sleep 1
+tap_text "Don't show in most used" exact || exit 1
+sleep 1
+most_used > /dev/null
+shoot 27c2-kept-off-most-used 0
+if row_apps | cut -d' ' -f3- | grep -Fxq "$FIRST_APP"; then echo "$FIRST_APP should have left the most-used row"; exit 1; fi
+adb shell "run-as $PKG cat files/launcher.json" | grep -q '"notFrequent":\[".\+' || { echo "Expected the app in notFrequent"; exit 1; }
 
 # A distracting app waits behind the pause screen; Not now goes back home.
 demo --es pauseApp com.android.chrome

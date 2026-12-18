@@ -273,6 +273,13 @@ private fun AppMenuSheet(app: AppEntry, sheet: Sheet.AppMenu, data: LauncherData
             })
             ui.sheet = null
         })
+        val offRow = app.key in data.notFrequent
+        if (data.settings.frequentRow && app.key !in data.hidden && (offRow || !inDock)) add(Triple(if (offRow) Glyph.plus else Glyph.close,
+            if (offRow) "Show in most used" else "Don't show in most used") {
+            actions.store.update { d -> d.copy(notFrequent = if (offRow) d.notFrequent - app.key else d.notFrequent + app.key) }
+            ui.toast(if (offRow) "$label can show in most used again" else "$label won't show in most used. It's still in your drawer.")
+            ui.sheet = null
+        })
         val hidden = app.key in data.hidden
         add(Triple(if (hidden) Glyph.eye else Glyph.eyeOff, if (hidden) "Show in the drawer" else "Hide from the drawer") {
             actions.store.update { d -> d.copy(hidden = if (hidden) d.hidden - app.key else d.hidden + app.key) }
