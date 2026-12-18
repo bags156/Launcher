@@ -274,6 +274,46 @@ class DataTest {
         assertEquals("work", ModeResolver.resolve(picked, evening, emptySet(), dnd).id)
     }
 
+    @Test fun stayingOnDuringDoNotDisturbIsASettingPerMode() {
+        val midday = LocalDateTime.of(2026, 12, 17, 12, 0)
+        val dnd = 5_000L
+        val office = Mode(id = "m-office", name = "Office", trigger = TriggerKind.TIME, keepOnDnd = true)
+        val renamed = defaultModes().first { it.id == "work" }.copy(name = "Gym", enabled = true, keepOnDnd = false)
+        val data = LauncherData(modes = defaultModes().filterNot { it.id == "work" } + office + renamed)
+        // A mode you made yourself can stay on; the old Workday id alone no longer does.
+        assertEquals(office.id, ModeResolver.resolve(data, midday, emptySet(), dnd).id)
+        val withoutOffice = data.copy(modes = data.modes.filterNot { it.id == office.id })
+        assertEquals("quiet", ModeResolver.resolve(withoutOffice, midday, emptySet(), dnd).id)
+        val picked = withoutOffice.copy(manualMode = renamed.id, manualAt = dnd - 1)
+        assertEquals("quiet", ModeResolver.resolve(picked, midday, emptySet(), dnd).id)
+
+        val restored = launcherDataFromJson(JSONObject(data.toJson().toString()))
+        assertTrue(restored.mode(office.id)!!.keepOnDnd)
+        assertFalse(restored.mode(renamed.id)!!.keepOnDnd)
+    }
+
+    @Test fun olderFilesKeepWorkdayAndDriveOnDuringDoNotDisturb() {
+        val old = LauncherData(modes = defaultModes().map { it.copy(keepOnDnd = false) }).toJson().put("format", 5)
+        val modes = old.getJSONArray("modes")
+        for (i in 0 until modes.length()) modes.getJSONObject(i).remove("keepOnDnd")
+        val restored = launcherDataFromJson(old)
+        assertEquals(setOf("work", DRIVE_MODE_ID), restored.modes.filter { it.keepOnDnd }.map { it.id }.toSet())
+        assertEquals(setOf("work", DRIVE_MODE_ID), defaultModes().filter { it.keepOnDnd }.map { it.id }.toSet())
+    }
+
+    @Test fun aModesOwnPinsAreReportedWhileItSharesEverydays() {
+        val everyday = Mode(id = "everyday", name = "Everyday", dock = listOf("phone", "maps"))
+        val morning = Mode(id = "morning", name = "Morning", dock = listOf("news", "weather"))
+        val same = Mode(id = "same", name = "Same", dock = everyday.dock)
+        val data = LauncherData(modes = listOf(everyday, morning, same, Mode(id = "empty", name = "Empty")))
+        assertEquals(morning.dock, data.hiddenOwnPins(morning))
+        assertTrue(data.hiddenOwnPins(same).isEmpty())
+        assertTrue(data.hiddenOwnPins(data.mode("empty")!!).isEmpty())
+        assertTrue(data.hiddenOwnPins(everyday).isEmpty())
+        val separate = morning.copy(shareMainPins = false)
+        assertTrue(data.copy(modes = listOf(everyday, separate)).hiddenOwnPins(separate).isEmpty())
+    }
+
     @Test fun swipingOnTheAppRowsStepsThroughEnabledModes() {
         val modes = listOf(
             Mode(id = "everyday", name = "Everyday"),

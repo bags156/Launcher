@@ -3,8 +3,9 @@ package dev.bags156.launcher.data
 import java.time.LocalDateTime
 
 /**
- * Android Auto can select Drive first. Quiet can override the usual mode while Do Not Disturb is
- * on, except for Workday or a mode picked after Do Not Disturb began.
+ * Android Auto can select Drive first. While Do Not Disturb is on, its mode (Quiet) replaces the
+ * usual one, unless that mode is set to stay on during Do Not Disturb or was picked after Do Not
+ * Disturb began.
  *
  * [dndSince] is when Do Not Disturb came on, or 0 while it's off.
  */
@@ -24,14 +25,14 @@ object ModeResolver {
         }
         val manual = if (data.manualMode.isNotEmpty()) modes.firstOrNull { it.id == data.manualMode } else null
         val quiet = if (dndSince > 0L) modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.DND } else null
-        if (manual != null && (quiet == null || manual.id == WORKDAY_MODE_ID || data.manualAt >= dndSince)) return manual
+        if (manual != null && (quiet == null || manual.keepOnDnd || data.manualAt >= dndSince)) return manual
         val automatic = modes.drop(1).firstOrNull {
             it.enabled && it.trigger == TriggerKind.BLUETOOTH && it.btAddress.isNotEmpty() &&
                 connectedBt.any { a -> a.equals(it.btAddress, ignoreCase = true) }
         } ?: modes.drop(1).firstOrNull {
             it.enabled && it.trigger == TriggerKind.LOCATION && it.place != null && it.id in places
         } ?: modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.TIME && inWindow(it, now) }
-        if (automatic?.id == WORKDAY_MODE_ID) return automatic
+        if (automatic?.keepOnDnd == true) return automatic
         return quiet ?: automatic ?: modes.first()
     }
 

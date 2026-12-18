@@ -14,8 +14,9 @@ Android 10 and newer.
 - **Glass over your photo.** Every surface is frosted glass over your own picture, and the accent
   comes from it. Or pure black.
 - **Modes.** Each mode has its own blocks, pinned apps, background and, optionally, its own short
-  list of apps. Modes switch on by schedule (Morning, Workday, Night), when your car's Bluetooth
-  connects (Drive), when you pick them (Study), or with Do Not Disturb (Quiet).
+  list of apps. Modes switch on by schedule (Morning, Workday, Night), at a saved place, when your
+  car's Bluetooth connects (Drive), when you pick them (Study), or with Do Not Disturb (Quiet).
+  Any mode can stay on during Do Not Disturb; Workday and Drive do by default.
 - **Minimal on Do Not Disturb.** Quiet turns the home screen into a thin clock and your pinned apps
   as plain names; the drawer lists names only. Any mode can go minimal.
 - **Drive.** Enable it in Modes for a black home screen with a thin clock and four configurable

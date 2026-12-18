@@ -67,6 +67,8 @@ data class Mode(
     /** Null follows the default: regular modes share the main mode's pins. */
     val shareMainPins: Boolean? = null,
     val place: ModePlace? = null,
+    /** Stays on while Do Not Disturb is on instead of giving way to the Do Not Disturb mode. */
+    val keepOnDnd: Boolean = false,
 )
 
 data class GestureAction(val kind: ActionKind, val app: String = "")
@@ -141,6 +143,9 @@ data class LauncherData(
         return modes.firstOrNull() ?: mode
     }
     fun pinnedOf(mode: Mode): List<String> = pinnedOwner(mode).dock
+    /** A mode's own saved pins while it shows the main mode's instead, when the two differ. */
+    fun hiddenOwnPins(mode: Mode): List<String> =
+        if (pinnedOwner(mode).id != mode.id && mode.dock.isNotEmpty() && mode.dock != pinnedOf(mode)) mode.dock else emptyList()
     fun pinnedLimit(): Int = settings.pinnedRows * settings.columns
     fun favoritesLimit(): Int = settings.favoriteRows * settings.columns
     fun backgroundOf(mode: Mode): Background = mode.background ?: modes.firstOrNull()?.background ?: Background()
@@ -215,10 +220,10 @@ fun defaultModes(): List<Mode> {
         Mode(id = "morning", name = "Morning", icon = "sunrise", trigger = TriggerKind.TIME,
             startMin = 6 * 60, endMin = 9 * 60, enabled = false, blocks = blocks.map { it.copy(id = newId()) }),
         Mode(id = WORKDAY_MODE_ID, name = "Workday", icon = "briefcase", trigger = TriggerKind.TIME,
-            days = 0b0011111, startMin = 9 * 60, endMin = 17 * 60, enabled = false,
+            days = 0b0011111, startMin = 9 * 60, endMin = 17 * 60, enabled = false, keepOnDnd = true,
             blocks = blocks.map { it.copy(id = newId()) }),
         Mode(id = "study", name = "Study", icon = "book", blocks = listOf(Block(id = newId(), type = BlockType.CLOCK))),
-        Mode(id = "drive", name = "Drive", icon = "car", trigger = TriggerKind.BLUETOOTH, enabled = false,
+        Mode(id = "drive", name = "Drive", icon = "car", trigger = TriggerKind.BLUETOOTH, enabled = false, keepOnDnd = true,
             blocks = listOf(
                 Block(id = newId(), type = BlockType.CLOCK, showGreeting = false),
                 Block(id = newId(), type = BlockType.MEDIA),
@@ -287,6 +292,7 @@ fun Mode.toJson(): JSONObject = JSONObject()
     .put("place", place?.let {
         JSONObject().put("latitude", it.latitude).put("longitude", it.longitude).put("radiusMeters", it.radiusMeters)
     } ?: JSONObject.NULL)
+    .put("keepOnDnd", keepOnDnd)
 
 private fun placeFromJson(o: JSONObject?): ModePlace? {
     if (o == null) return null
@@ -318,6 +324,7 @@ fun modeFromJson(o: JSONObject): Mode {
         minimal = o.optBoolean("minimal", false),
         shareMainPins = if (o.isNull("shareMainPins")) null else o.optBoolean("shareMainPins"),
         place = placeFromJson(o.optJSONObject("place")),
+        keepOnDnd = o.optBoolean("keepOnDnd", false),
     )
 }
 
@@ -423,8 +430,9 @@ fun LauncherData.toJson(): JSONObject = JSONObject()
  *    goes minimal with Do Not Disturb (0.3.0).
  * 4: the glass clock replaces the thin one as the default (0.4.0).
  * 5: the keyboard comes up only from search, so "Keyboard opens with the drawer" is reset (0.4.3).
+ * 6: "Stay on during Do Not Disturb" is a setting per mode, on for Workday and Drive (0.4.15).
  */
-const val FORMAT = 5
+const val FORMAT = 6
 
 fun launcherDataFromJson(o: JSONObject): LauncherData {
     val format = o.optInt("format", 1)
@@ -437,6 +445,8 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
         modes = modes.map { m -> m.copy(blocks = m.blocks.filterNot { it.type == BlockType.FREQUENT }) }
         if (modes.none { it.trigger == TriggerKind.DND }) modes = modes + quietMode()
     }
+    // Workday and Drive used to stay on during Do Not Disturb because of their ids.
+    if (format < 6) modes = modes.map { if (it.id == WORKDAY_MODE_ID || it.id == "drive") it.copy(keepOnDnd = true) else it }
     // The first mode is the fallback for every schedule, so it never has a trigger and is always on.
     modes = listOf(modes.first().copy(trigger = TriggerKind.MANUAL, enabled = true,
         background = modes.first().background ?: Background())) + modes.drop(1)

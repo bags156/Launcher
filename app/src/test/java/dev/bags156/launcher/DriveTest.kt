@@ -27,6 +27,14 @@ class DriveTest {
         assertEquals("quiet", ModeResolver.resolve(data, now, emptySet(), 5_000L, paused).id)
     }
 
+    @Test fun carBluetoothKeepsDriveDuringDoNotDisturb() {
+        val bluetooth = DriveSession(DriveLink.BLUETOOTH)
+        assertEquals(DRIVE_MODE_ID, ModeResolver.resolve(data, now, setOf("car"), 0L, bluetooth).id)
+        assertEquals(DRIVE_MODE_ID, ModeResolver.resolve(data, now, setOf("car"), 5_000L, bluetooth).id)
+        val paused = bluetooth.pauseFor(DrivePause.UNTIL_LOCK)
+        assertEquals("quiet", ModeResolver.resolve(data, now, setOf("car"), 5_000L, paused).id)
+    }
+
     @Test fun skipSurvivesLockAndClearsOnDisconnect() {
         val skip = projected.pauseFor(DrivePause.UNTIL_RECONNECT).resumeAfterLock()
         assertEquals("everyday", ModeResolver.resolve(data.copy(manualMode = DRIVE_MODE_ID), now, setOf("car"), drive = skip).id)
