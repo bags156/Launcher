@@ -17,8 +17,9 @@ Android 10 and newer.
   list of apps. Modes switch on by schedule (Morning, Workday, Night), at a saved place, when your
   car's Bluetooth connects (Drive), when you pick them (Study), or with Do Not Disturb (Quiet).
   Any mode can stay on during Do Not Disturb; Workday and Drive do by default.
-- **Minimal on Do Not Disturb.** Quiet turns the home screen into a thin clock and your pinned apps
-  as plain names; the drawer lists names only. Any mode can go minimal.
+- **Minimal on Do Not Disturb.** Quiet turns the home screen into a thin clock and a short list of
+  app names of its own; the drawer lists names only. Long-press to reorder, remove or add names.
+  Any mode can go minimal.
 - **Drive.** Enable it in Modes for a black home screen with a thin clock and four configurable
   shortcuts. Android Auto can turn it on, and the selected car's Bluetooth still works. Use phone
   restores your usual launcher until you lock. Skip this trip waits for the next connection.

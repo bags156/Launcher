@@ -314,6 +314,37 @@ class DataTest {
         assertTrue(data.copy(modes = listOf(everyday, separate)).hiddenOwnPins(separate).isEmpty())
     }
 
+    @Test fun quietGetsItsOwnShortListFromTheFirstRow() {
+        val everyday = Mode(id = "everyday", name = "Everyday", dock = (1..10).map { "app$it" })
+        val quiet = defaultModes().first { it.trigger == TriggerKind.DND }
+        assertEquals(false, quiet.shareMainPins)
+        fun load(q: Mode, keepShareKey: Boolean = false): LauncherData {
+            val json = LauncherData(settings = Settings(columns = 5), modes = listOf(everyday, q)).toJson().put("format", 5)
+            if (!keepShareKey) json.getJSONArray("modes").getJSONObject(1).remove("shareMainPins")
+            return launcherDataFromJson(JSONObject(json.toString()))
+        }
+        val upgraded = load(quiet.copy(shareMainPins = null))
+        val own = upgraded.mode(quiet.id)!!
+        assertEquals(quiet.id, upgraded.pinnedOwner(own).id)
+        assertEquals((1..5).map { "app$it" }, upgraded.pinnedOf(own))
+        // Changing Quiet's list leaves Everyday's alone.
+        val edited = upgraded.copy(modes = upgraded.modes.map { if (it.id == quiet.id) it.copy(dock = listOf("app9", "app1")) else it })
+        assertEquals(everyday.dock, edited.pinnedOf(edited.modes.first()))
+        assertEquals(listOf("app9", "app1"), edited.pinnedOf(edited.mode(quiet.id)!!))
+
+        // A Quiet you set to share Everyday's pins keeps sharing.
+        val sharing = load(quiet.copy(shareMainPins = true), keepShareKey = true)
+        assertEquals("everyday", sharing.pinnedOwner(sharing.mode(quiet.id)!!).id)
+        // Saved apps aren't replaced, and other modes aren't seeded.
+        val saved = load(quiet.copy(shareMainPins = null, dock = listOf("app7")))
+        assertEquals(listOf("app7"), saved.pinnedOf(saved.mode(quiet.id)!!))
+        val study = Mode(id = "study", name = "Study", minimal = true, shareMainPins = false)
+        val seeded = dev.bags156.launcher.data.seedMinimalPins(listOf(everyday, study, Mode(id = "x", name = "X", shareMainPins = false)), everyday.dock, 4)
+        assertEquals((1..4).map { "app$it" }, seeded[1].dock)
+        assertTrue(seeded[2].dock.isEmpty())
+        assertEquals(everyday.dock, seeded[0].dock)
+    }
+
     @Test fun swipingOnTheAppRowsStepsThroughEnabledModes() {
         val modes = listOf(
             Mode(id = "everyday", name = "Everyday"),

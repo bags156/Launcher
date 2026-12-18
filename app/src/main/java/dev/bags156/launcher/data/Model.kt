@@ -207,9 +207,17 @@ fun defaultBlocks(): List<Block> = listOf(
     Block(id = newId(), type = BlockType.MEDIA),
 )
 
-/** The minimal layout for Do Not Disturb. */
+/**
+ * Minimal modes with a pin list of their own that's still empty start with the first [count] of
+ * [source], usually the main mode's first row.
+ */
+fun seedMinimalPins(modes: List<Mode>, source: List<String>, count: Int): List<Mode> = modes.mapIndexed { i, m ->
+    if (i > 0 && m.minimal && m.shareMainPins == false && m.dock.isEmpty()) m.copy(dock = source.take(count)) else m
+}
+
+/** The minimal layout for Do Not Disturb, with its own short list of apps. */
 fun quietMode(): Mode = Mode(
-    id = "quiet", name = "Quiet", icon = "quiet", trigger = TriggerKind.DND, minimal = true,
+    id = "quiet", name = "Quiet", icon = "quiet", trigger = TriggerKind.DND, minimal = true, shareMainPins = false,
     background = Background(BackgroundKind.BLACK), blocks = listOf(Block(id = newId(), type = BlockType.CLOCK)),
 )
 
@@ -445,8 +453,13 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
         modes = modes.map { m -> m.copy(blocks = m.blocks.filterNot { it.type == BlockType.FREQUENT }) }
         if (modes.none { it.trigger == TriggerKind.DND }) modes = modes + quietMode()
     }
-    // Workday and Drive used to stay on during Do Not Disturb because of their ids.
-    if (format < 6) modes = modes.map { if (it.id == WORKDAY_MODE_ID || it.id == "drive") it.copy(keepOnDnd = true) else it }
+    if (format < 6) {
+        // Workday and Drive used to stay on during Do Not Disturb because of their ids.
+        modes = modes.map { if (it.id == WORKDAY_MODE_ID || it.id == "drive") it.copy(keepOnDnd = true) else it }
+        // Quiet gets a short list of its own, starting from the first row of the main pins.
+        modes = modes.map { if (it.trigger == TriggerKind.DND && it.minimal && it.shareMainPins == null) it.copy(shareMainPins = false) else it }
+        modes = seedMinimalPins(modes, modes.first().dock, settingsFromJson(o.optJSONObject("settings")).columns)
+    }
     // The first mode is the fallback for every schedule, so it never has a trigger and is always on.
     modes = listOf(modes.first().copy(trigger = TriggerKind.MANUAL, enabled = true,
         background = modes.first().background ?: Background())) + modes.drop(1)

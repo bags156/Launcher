@@ -19,6 +19,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.runtime.key
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -322,7 +324,12 @@ private fun HomeScreen(
     val downOpens = !upOpens && gestures[Gesture.SWIPE_DOWN]?.kind.let { it == ActionKind.DRAWER || it == ActionKind.SEARCH }
     val editing by rememberUpdatedState(ui.editing)
     val minimal by rememberUpdatedState(mode.minimal)
-    LaunchedEffect(mode.minimal) { if (mode.minimal) { ui.editing = false; ui.selectedBlock = null } }
+    // Arranging ends when the home screen morphs between the full and minimal looks.
+    var lastMinimal by remember { mutableStateOf(mode.minimal) }
+    LaunchedEffect(mode.minimal) {
+        if (mode.minimal != lastMinimal) { ui.editing = false; ui.selectedBlock = null }
+        lastMinimal = mode.minimal
+    }
 
     var pull by remember { mutableStateOf(0f) }
     var fired by remember { mutableStateOf(false) }
@@ -491,7 +498,7 @@ private fun HomeScreen(
                     onLongPress = {
                         if (!editing) {
                             Haptics.press(view)
-                            if (minimal) ui.sheet = Sheet.ModeMenu else ui.editing = true
+                            ui.editing = true
                         }
                     },
                     onTap = {
@@ -775,7 +782,7 @@ private fun ToolButton(icon: String, label: String, tint: Color = Ink.Text, onCl
 }
 
 @Composable
-private fun EditBar(ui: UiState) {
+private fun EditBar(ui: UiState, minimal: Boolean = false) {
     val accent = LocalAccent.current
     Row(
         Modifier
@@ -787,7 +794,8 @@ private fun EditBar(ui: UiState) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         listOf(
-            Triple(Glyph.plus, "Add block") { ui.sheet = Sheet.AddBlock },
+            if (minimal) Triple(Glyph.plus, "Add apps") { ui.sheet = Sheet.PickApps(PickPurpose.Dock) }
+            else Triple(Glyph.plus, "Add block") { ui.sheet = Sheet.AddBlock },
             Triple(Glyph.palette, "Look") { ui.page = Page.LOOK },
             Triple(Glyph.hand, "Gestures") { ui.page = Page.GESTURES },
             Triple(Glyph.moon, "Modes") { ui.page = Page.MODES },
@@ -1046,7 +1054,7 @@ private fun AppRows(env: HomeEnv, ui: UiState, actions: Actions, dragOpen: Modif
 
 /**
  * The minimal look: a thin clock, the date, and your pinned apps as plain names near your thumb.
- * Nothing else: no widgets, no badges, no most-used row.
+ * Nothing else: no widgets, no badges, no most-used row. Long-press to arrange the names.
  */
 @Composable
 private fun MinimalHome(env: HomeEnv, ui: UiState, actions: Actions, connection: NestedScrollConnection, onSearch: () -> Unit) {
@@ -1054,42 +1062,227 @@ private fun MinimalHome(env: HomeEnv, ui: UiState, actions: Actions, connection:
     val h24 = remember { android.text.format.DateFormat.is24HourFormat(context) }
     val d = LocalDensity.current
     fun fixed(v: Float) = with(d) { v.dp.toSp() }
-    val apps = env.data.pinnedOf(env.mode).mapNotNull { env.apps[it] }.take(env.data.pinnedLimit())
+    val editing = ui.editing
+    val owner = env.data.pinnedOwner(env.mode)
+    val apps = owner.dock.mapNotNull { env.apps[it] }.take(env.data.pinnedLimit())
     val why = if (env.dnd && env.mode.trigger == TriggerKind.DND) "Do Not Disturb" else env.mode.name
+    val editAmount by animateFloatAsState(if (editing) 1f else 0f, Motion.spatial(), label = "minimal-edit")
+    val top by animateDpAsState(if (editing) 72.dp else 36.dp, Motion.spatial(), label = "minimal-top")
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val height = maxHeight
-        Column(Modifier.fillMaxSize().nestedScroll(connection).verticalScroll(rememberScrollState())) {
-            Column(Modifier.fillMaxWidth().heightIn(min = height).padding(horizontal = 30.dp)) {
-                Spacer(Modifier.height(36.dp))
-                Text(
-                    env.now.format(java.time.format.DateTimeFormatter.ofPattern(if (h24) "H:mm" else "h:mm")),
-                    style = androidx.compose.ui.text.TextStyle(fontFamily = Display, fontWeight = FontWeight.Light, color = Ink.Text,
-                        fontSize = fixed(104f), lineHeight = fixed(104f), letterSpacing = fixed(-3f)),
-                )
-                Text(longDate(env.now), style = Type.dateline.copy(fontWeight = FontWeight.Light, color = Ink.Muted))
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    LineIcon(Glyph.quiet, size = 14.dp, color = Ink.Faint, stroke = 1.8f)
-                    Text(why, style = Type.tiny.copy(color = Ink.Faint))
+        Column(Modifier.fillMaxSize().nestedScroll(connection).verticalScroll(rememberScrollState(), enabled = !editing)) {
+            Column(Modifier.fillMaxWidth().heightIn(min = height)) {
+                Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 30.dp)) {
+                    Box(Modifier.fillMaxWidth().height(top), contentAlignment = Alignment.CenterStart) {
+                        if (editAmount > 0.01f) {
+                            Row(Modifier.fillMaxWidth().graphicsLayer { alpha = editAmount }, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Arranging", style = Type.label.copy(color = Ink.Text2))
+                                    Text(env.mode.name, style = Type.title.copy(fontSize = 22.sp))
+                                }
+                                PrimaryButton("Done", Modifier.height(40.dp)) { ui.editing = false }
+                            }
+                        }
+                    }
+                    Column(Modifier.graphicsLayer { alpha = 1f - 0.6f * editAmount }) {
+                        Text(
+                            env.now.format(java.time.format.DateTimeFormatter.ofPattern(if (h24) "H:mm" else "h:mm")),
+                            style = androidx.compose.ui.text.TextStyle(fontFamily = Display, fontWeight = FontWeight.Light, color = Ink.Text,
+                                fontSize = fixed(104f), lineHeight = fixed(104f), letterSpacing = fixed(-3f)),
+                        )
+                        Text(longDate(env.now), style = Type.dateline.copy(fontWeight = FontWeight.Light, color = Ink.Muted))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    // The reason for the minimal look. Tap it to switch modes.
+                    Row(
+                        Modifier
+                            .graphicsLayer { alpha = 1f - editAmount }
+                            .semantics { contentDescription = "Mode: ${env.mode.name}" }
+                            .then(if (editing) Modifier else Modifier.tap(label = "Modes") { ui.sheet = Sheet.ModeMenu })
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        LineIcon(Glyph.quiet, size = 14.dp, color = Ink.Faint, stroke = 1.8f)
+                        Text(why, style = Type.tiny.copy(color = Ink.Faint))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (editing) {
+                        MinimalArrange(apps, env, owner, ui, actions)
+                    } else {
+                        if (apps.isEmpty()) {
+                            Text("Long-press to choose the apps that show here.", style = Type.small)
+                        }
+                        apps.forEachIndexed { i, app -> MinimalApp(app, env, i, ui, actions) }
+                    }
+                    Spacer(Modifier.height(22.dp))
                 }
-                Spacer(Modifier.weight(1f))
-                if (apps.isEmpty()) {
-                    Text("Pin apps on your home screen and their names show here.", style = Type.small)
+                AnimatedContent(
+                    targetState = editing,
+                    transitionSpec = { (fadeIn(Motion.effects()) + slideInVertically(Motion.spatial()) { it / 2 }).togetherWith(fadeOut(Motion.effects())) },
+                    label = "minimal-bottom",
+                ) { arranging ->
+                    if (arranging) EditBar(ui, minimal = true)
+                    else Row(
+                        Modifier
+                            .padding(start = 30.dp, bottom = 16.dp)
+                            .semantics { contentDescription = "Search" }
+                            .tap(label = "Search", onClick = onSearch)
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        LineIcon(Glyph.search, size = 16.dp, color = Ink.Muted, stroke = 1.9f)
+                        Text("Search", style = Type.body.copy(color = Ink.Muted))
+                    }
                 }
-                apps.forEachIndexed { i, app -> MinimalApp(app, env, i, ui, actions) }
-                Spacer(Modifier.height(22.dp))
-                Row(
-                    Modifier.semantics { contentDescription = "Search" }.tap(label = "Search", onClick = onSearch).padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    LineIcon(Glyph.search, size = 16.dp, color = Ink.Muted, stroke = 1.9f)
-                    Text("Search", style = Type.body.copy(color = Ink.Muted))
-                }
-                Spacer(Modifier.height(16.dp))
             }
         }
     }
+}
+
+/**
+ * Arranging the minimal home: drag a name up or down to move it, the minus takes it off, and the
+ * last row adds more. The names keep their size so nothing jumps when arranging starts or ends.
+ */
+@Composable
+private fun MinimalArrange(apps: List<dev.bags156.launcher.data.AppEntry>, env: HomeEnv, owner: Mode, ui: UiState, actions: Actions) {
+    val view = LocalView.current
+    val accent = LocalAccent.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val rowHeight = with(density) { 38.sp.toDp() } + 16.dp
+    val rowPx = with(density) { rowHeight.toPx() }
+    val keys = apps.map { it.key }
+    // The drag callbacks outlive a frame, so they read these rather than the values they started with.
+    val keysNow by rememberUpdatedState(keys)
+    val ownerId by rememberUpdatedState(owner.id)
+    val installed by rememberUpdatedState(env.apps.keys)
+    val limit by rememberUpdatedState(env.data.pinnedLimit())
+    val step by rememberUpdatedState(rowPx)
+    var dragKey by remember { mutableStateOf<String?>(null) }
+    var dragDy by remember { mutableStateOf(0f) }
+    var target by remember { mutableStateOf(-1) }
+    val from = keys.indexOf(dragKey)
+    val shown = if (from < 0 || target < 0) keys
+    else keys.toMutableList().apply { add(target.coerceIn(0, keys.lastIndex), removeAt(from)) }
+    val positions = remember { mutableMapOf<String, Animatable<Float, androidx.compose.animation.core.AnimationVector1D>>() }
+
+    Box(Modifier.fillMaxWidth().height(rowHeight * keys.size)) {
+        for (app in apps) {
+            key(app.key) {
+                val label = env.label(app)
+                val slot = shown.indexOf(app.key)
+                val dragging = app.key == dragKey
+                val y = positions.getOrPut(app.key) { Animatable(slot * rowPx) }
+                LaunchedEffect(slot, dragging, rowPx) {
+                    if (!dragging) y.animateTo(slot * rowPx, spring(dampingRatio = 0.86f, stiffness = 420f))
+                }
+                val lift by animateFloatAsState(if (dragging) 1f else 0f, Motion.spatial(), label = "lift")
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(rowHeight)
+                        .zIndex(if (dragging) 1f else 0f)
+                        .graphicsLayer {
+                            translationY = y.value
+                            val s = 1f + 0.03f * lift
+                            scaleX = s; scaleY = s
+                        }
+                        .pointerInput(app.key) {
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    Haptics.tick(view)
+                                    dragKey = app.key
+                                    dragDy = 0f
+                                    target = keysNow.indexOf(app.key)
+                                },
+                                onDragEnd = {
+                                    val start = keysNow.indexOf(app.key)
+                                    val to = target
+                                    dragKey = null
+                                    dragDy = 0f
+                                    target = -1
+                                    if (start >= 0 && to >= 0 && to != start) {
+                                        Haptics.confirm(view)
+                                        actions.store.updateMode(ownerId) { m ->
+                                            val list = m.dock.filter { it in installed }.take(limit).toMutableList()
+                                            if (!list.remove(app.key)) m else {
+                                                list.add(to.coerceIn(0, list.size), app.key)
+                                                // Apps that aren't installed right now keep their place at the end.
+                                                m.copy(dock = list + m.dock.filterNot { it in list })
+                                            }
+                                        }
+                                    }
+                                },
+                                onDragCancel = { dragKey = null; dragDy = 0f; target = -1 },
+                            ) { change, dy ->
+                                change.consume()
+                                val order = keysNow
+                                val start = order.indexOf(app.key)
+                                if (start < 0) return@detectVerticalDragGestures
+                                dragDy = (dragDy + dy).coerceIn(-start * step - step * 0.4f, (order.size - 1 - start) * step + step * 0.4f)
+                                val next = (start + kotlin.math.round(dragDy / step).toInt()).coerceIn(0, order.lastIndex)
+                                if (next != target) { target = next; Haptics.tick(view) }
+                                scope.launch { y.snapTo(start * step + dragDy) }
+                            }
+                        }
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(accent.copy(alpha = 0.10f * lift))
+                        .tap(label = label) { ui.sheet = Sheet.AppMenu(app.key, inDock = true) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        label,
+                        style = androidx.compose.ui.text.TextStyle(fontFamily = Display, fontWeight = FontWeight.Light, color = Ink.Text,
+                            fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-0.4).sp),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .semantics { contentDescription = "Remove $label" }
+                            .tap(label = "Remove") {
+                                actions.store.updateMode(ownerId) { m -> m.copy(dock = m.dock - app.key) }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF2A2A2E)).border(1.dp, Ink.Line3, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { LineIcon(Glyph.minus, size = 13.dp, color = Ink.Text, stroke = 2.4f) }
+                    }
+                    LineIcon(Glyph.drag, size = 20.dp, color = Ink.Faint, stroke = 2.4f, modifier = Modifier.padding(start = 4.dp))
+                }
+            }
+        }
+    }
+    if (apps.size < env.data.pinnedLimit()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp)
+                .height(52.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .dashed(Ink.Line3, corner = 16.dp)
+                .semantics { contentDescription = "Add apps" }
+                .tap(label = "Add apps") { ui.sheet = Sheet.PickApps(PickPurpose.Dock) }
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            LineIcon(Glyph.plus, size = 18.dp, color = Ink.Text2, stroke = 2f)
+            Text("Add apps", style = Type.body.copy(color = Ink.Text2))
+        }
+    }
+    Text(
+        if (owner.id == env.mode.id) "Drag to reorder. These apps are just for ${env.mode.name}."
+        else "Drag to reorder. ${env.mode.name} shares these with ${owner.name}.",
+        style = Type.tiny,
+        modifier = Modifier.padding(top = 10.dp, start = 4.dp),
+    )
 }
 
 @Composable
