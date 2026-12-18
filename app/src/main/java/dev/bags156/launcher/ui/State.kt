@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.graphics.Rect
+import android.os.SystemClock
 import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +16,7 @@ import dev.bags156.launcher.LauncherApp
 import dev.bags156.launcher.data.ActionKind
 import dev.bags156.launcher.data.AppEntry
 import dev.bags156.launcher.data.Gesture
+import dev.bags156.launcher.data.Habits
 import dev.bags156.launcher.data.LauncherData
 import dev.bags156.launcher.data.Mode
 import dev.bags156.launcher.search.SearchFilter
@@ -51,6 +53,7 @@ sealed class PickPurpose {
     data class FocusApps(val modeId: String) : PickPurpose()
     data class GestureApp(val gesture: Gesture) : PickPurpose()
     data class DriveApp(val tile: DriveTile) : PickPurpose()
+    data object PauseApps : PickPurpose()
 }
 
 /** Screen-level state that isn't saved: which page or sheet is open, edit mode, the search text. */
@@ -71,6 +74,8 @@ class UiState {
     var searchWithKeyboard by mutableStateOf(false)
     /** The block picked in edit mode; its toolbar shows. */
     var selectedBlock by mutableStateOf<String?>(null)
+    /** An app waiting behind the pause screen. */
+    var pause by mutableStateOf<AppEntry?>(null)
     /** Bumped each time you come back to the home screen from an app. */
     var homeEntered by mutableStateOf(0)
 
@@ -81,6 +86,7 @@ class UiState {
     /** Back to the plain home screen: used by the Home button. */
     fun reset() {
         sheet = null
+        pause = null
         drawerTag = null
         editing = false
         selectedBlock = null
@@ -88,6 +94,9 @@ class UiState {
         closeRequested++
     }
 }
+
+/** After opening an app through the pause screen, it opens straight away for this long. */
+private const val PAUSE_GRACE_MS = 5 * 60_000L
 
 /** Everything the UI can do to the outside world, in one place. */
 class Actions(private val context: Context, val app: LauncherApp, val ui: UiState) {
@@ -113,7 +122,16 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
 
     private fun ComposeRect.toAndroid() = Rect(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
 
-    fun launch(entry: AppEntry, bounds: ComposeRect? = null) {
+    /** When each app was last opened through the pause screen, so it doesn't pause again straight away. */
+    private val pausedThrough = HashMap<String, Long>()
+
+    /** Opens an app, or first shows the pause screen for an app you marked distracting. */
+    fun launch(entry: AppEntry, bounds: ComposeRect? = null, afterPause: Boolean = false) {
+        if (!afterPause && needsPause(entry)) {
+            ui.pause = entry
+            return
+        }
+        if (afterPause) pausedThrough[entry.key] = SystemClock.elapsedRealtime()
         if (apps.launch(entry, bounds?.toAndroid(), options(bounds))) {
             recordUse(entry.key)
         } else {
@@ -121,11 +139,22 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
         }
     }
 
+    private fun needsPause(entry: AppEntry): Boolean {
+        val data = store.data
+        if (entry.key !in data.settings.pauseApps || !app.currentMode(data).pauseDistracting) return false
+        val last = pausedThrough[entry.key] ?: return true
+        return SystemClock.elapsedRealtime() - last > PAUSE_GRACE_MS
+    }
+
     fun recordUse(key: String) {
+        val now = System.currentTimeMillis()
+        val time = LocalDateTime.now()
         store.update { d ->
+            val old = d.habits[key] ?: Habits.seed(d.usage[key] ?: 0, d.lastUsed[key], now)
             d.copy(
                 usage = d.usage + (key to ((d.usage[key] ?: 0) + 1)),
-                lastUsed = d.lastUsed + (key to System.currentTimeMillis()),
+                lastUsed = d.lastUsed + (key to now),
+                habits = d.habits + (key to Habits.record(old, now, time, app.currentMode(d).id)),
             )
         }
     }
@@ -230,7 +259,8 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
             }
             ActionKind.MODE_NEXT, ActionKind.MODE_PREV -> {
                 val id = ModeResolver.step(data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value,
-                    if (action.kind == ActionKind.MODE_NEXT) 1 else -1, app.drive.session.value, app.locations.inside.value)
+                    if (action.kind == ActionKind.MODE_NEXT) 1 else -1, app.drive.session.value, app.locations.inside.value,
+                    app.calendar.active.value)
                 if (id == data.manualMode) false else {
                     store.update { it.copy(manualMode = id, manualAt = System.currentTimeMillis()) }
                     val shown = app.currentMode(store.data)

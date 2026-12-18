@@ -17,6 +17,7 @@ object ModeResolver {
         dndSince: Long = 0L,
         drive: DriveSession = DriveSession(),
         places: Set<String> = emptySet(),
+        events: Set<String> = emptySet(),
     ): Mode {
         val modes = if (drive.paused) data.modes.filterNot { it.id == DRIVE_MODE_ID } else data.modes
         if (modes.isEmpty()) return Mode(id = "everyday", name = "Everyday")
@@ -29,6 +30,8 @@ object ModeResolver {
         val automatic = modes.drop(1).firstOrNull {
             it.enabled && it.trigger == TriggerKind.BLUETOOTH && it.btAddress.isNotEmpty() &&
                 connectedBt.any { a -> a.equals(it.btAddress, ignoreCase = true) }
+        } ?: modes.drop(1).firstOrNull {
+            it.enabled && it.trigger == TriggerKind.CALENDAR && it.id in events
         } ?: modes.drop(1).firstOrNull {
             it.enabled && it.trigger == TriggerKind.LOCATION && it.place != null && it.id in places
         } ?: modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.TIME && inWindow(it, now) }
@@ -58,16 +61,16 @@ object ModeResolver {
      */
     fun step(
         data: LauncherData, now: LocalDateTime, connectedBt: Set<String>, dndSince: Long, direction: Int,
-        drive: DriveSession = DriveSession(), places: Set<String> = emptySet(),
+        drive: DriveSession = DriveSession(), places: Set<String> = emptySet(), events: Set<String> = emptySet(),
     ): String {
         val enabled = data.modes.filterIndexed { i, m ->
             (m.enabled || i == 0) && (!drive.paused || m.id != DRIVE_MODE_ID)
         }
         if (enabled.size < 2) return data.manualMode
-        val current = resolve(data, now, connectedBt, dndSince, drive, places)
+        val current = resolve(data, now, connectedBt, dndSince, drive, places, events)
         val i = enabled.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
         val next = enabled[(i + direction).mod(enabled.size)]
-        val automatic = resolve(data.copy(manualMode = ""), now, connectedBt, dndSince, drive, places)
+        val automatic = resolve(data.copy(manualMode = ""), now, connectedBt, dndSince, drive, places, events)
         return if (next.id == automatic.id) "" else next.id
     }
 
@@ -83,6 +86,8 @@ object ModeResolver {
             TriggerKind.TIME -> "${days(mode.days)}, ${clock(mode.startMin)} to ${clock(mode.endMin)}"
             TriggerKind.DND -> "When Do Not Disturb is on"
             TriggerKind.LOCATION -> if (mode.place == null) "Choose a place" else "At your saved place"
+            TriggerKind.CALENDAR -> if (mode.eventMatch.isBlank()) "During calendar events"
+            else "During events with “${mode.eventMatch.trim()}”"
         }
     }
 

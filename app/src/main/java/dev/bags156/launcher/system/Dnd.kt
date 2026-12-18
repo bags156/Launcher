@@ -38,7 +38,13 @@ object Dnd {
         val filter = runCatching { context.getSystemService(NotificationManager::class.java).currentInterruptionFilter }
             .getOrDefault(NotificationManager.INTERRUPTION_FILTER_ALL)
         val on = filter != NotificationManager.INTERRUPTION_FILTER_ALL && filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
-        if (on && _since.value == 0L) _since.value = System.currentTimeMillis()
-        if (!on) _since.value = 0L
+        if (on && _since.value == 0L) {
+            _since.value = System.currentTimeMillis()
+            Missed.quietStarted()
+        }
+        if (!on && _since.value != 0L) {
+            Missed.quietEnded(_since.value)
+            _since.value = 0L
+        }
     }
 }
