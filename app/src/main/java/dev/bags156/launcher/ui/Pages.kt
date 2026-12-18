@@ -295,7 +295,7 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
         SettingRow("Names under home apps", null) {
             Toggle(s.homeLabels, { v -> actions.store.updateSettings { it.copy(homeLabels = v) } }, "Names under home apps")
         }
-        SettingRow("Most-used row", "Your top apps under the pinned ones. Changes only while the screen is off.") {
+        SettingRow("Most-used row", "What you usually open at this time and in this mode. Swipe it sideways for more. Changes only while the screen is off.") {
             Toggle(s.frequentRow, { v -> actions.store.updateSettings { it.copy(frequentRow = v) } }, "Most-used row")
         }
         SettingRow("Choose pinned apps", null, Glyph.apps, onClick = { actions.ui.sheet = Sheet.PickApps(PickPurpose.Dock) })
@@ -335,6 +335,12 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
                 if (v && !NotificationWatcher.isAllowed(context)) SystemActions.openNotificationAccess(context)
                 actions.store.updateSettings { it.copy(notificationDots = v) }
             }, "Notification dots")
+        }
+        SettingRow("What you missed", if (NotificationWatcher.isAllowed(context)) "After Do Not Disturb, a card with what came in" else "Needs notification access") {
+            Toggle(s.missedCard && NotificationWatcher.isAllowed(context), { v ->
+                if (v && !NotificationWatcher.isAllowed(context)) SystemActions.openNotificationAccess(context)
+                actions.store.updateSettings { it.copy(missedCard = v) }
+            }, "What you missed")
         }
         SettingRow("Status bar", "Time and battery at the top of the home screen") {
             Toggle(s.showStatusBar, { v -> actions.store.updateSettings { it.copy(showStatusBar = v) } }, "Status bar")
@@ -464,6 +470,7 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
                 add(Triple(TriggerKind.MANUAL, "When I pick it", Glyph.hand))
                 add(Triple(TriggerKind.TIME, "On a schedule", Glyph.clock))
                 if (m.id != DRIVE_MODE_ID) add(Triple(TriggerKind.LOCATION, "At a place", Glyph.globe))
+                if (m.id != DRIVE_MODE_ID) add(Triple(TriggerKind.CALENDAR, "During calendar events", Glyph.calendar))
                 add(Triple(TriggerKind.BLUETOOTH, "In the car", Glyph.car))
                 add(Triple(TriggerKind.DND, "With Do Not Disturb", Glyph.quiet))
             }
@@ -500,6 +507,7 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
                     SettingRow("Ends", ModeResolver.clock(m.endMin), Glyph.clock, onClick = { timeDialog = 2 })
                 }
                 TriggerKind.LOCATION -> PlaceSettings(m, actions, update)
+                TriggerKind.CALENDAR -> CalendarSettings(m, actions, update)
                 TriggerKind.BLUETOOTH -> {
                     if (!Bluetooth.hasPermission(context)) {
                         Text("Allow Bluetooth so this mode can switch on when your phone connects to the car.", style = Type.small)
@@ -557,6 +565,25 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
                     style = Type.tiny, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
             }
         }
+
+        Spacer(Modifier.height(22.dp))
+        SectionLabel("Distracting apps")
+        SettingRow("Pause before opening them", "A few seconds to breathe first, while ${m.name} is on") {
+            Toggle(m.pauseDistracting, { v -> update { it.copy(pauseDistracting = v) } }, "Pause before distracting apps")
+        }
+        val pauseNames = data.settings.pauseApps.mapNotNull { key -> actions.apps.byKey(key)?.let { data.labelOf(it.key, it.label) } }.sorted()
+        SettingRow(
+            "Apps to pause",
+            when {
+                pauseNames.isEmpty() -> "None yet"
+                pauseNames.size <= 3 -> pauseNames.joinToString(", ")
+                else -> pauseNames.take(3).joinToString(", ") + " and ${pauseNames.size - 3} more"
+            },
+            Glyph.apps,
+            onClick = { ui.sheet = Sheet.PickApps(PickPurpose.PauseApps) },
+        )
+        Text("The same apps pause in every mode where this is on. You can also long-press an app.",
+            style = Type.tiny, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
 
         Spacer(Modifier.height(22.dp))
         SectionLabel("App drawer")
@@ -684,6 +711,34 @@ private fun PlaceSettings(mode: Mode, actions: Actions, update: ((Mode) -> Mode)
     }
 }
 
+@Composable
+private fun CalendarSettings(mode: Mode, actions: Actions, update: ((Mode) -> Mode) -> Unit) {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(Providers.hasCalendar(context)) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        allowed = ok
+        if (ok) actions.app.calendar.refresh() else actions.ui.toast("Allow calendar access to use this trigger.")
+    }
+    if (!allowed) {
+        Text("Allow calendar access so this mode can turn on during your events.", style = Type.small)
+        Spacer(Modifier.height(10.dp))
+        GhostButton("Allow calendar", Modifier.fillMaxWidth(), icon = Glyph.calendar) {
+            permission.launch(Manifest.permission.READ_CALENDAR)
+        }
+        return
+    }
+    Text("On while an event is happening, off when it ends. All-day and declined events don't count.", style = Type.small)
+    Spacer(Modifier.height(8.dp))
+    SettingRow("Only when I'm busy", "Skips events marked free") {
+        Toggle(mode.eventBusyOnly, { v -> update { it.copy(eventBusyOnly = v) } }, "Only when I'm busy")
+    }
+    Spacer(Modifier.height(8.dp))
+    var match by remember(mode.id) { mutableStateOf(mode.eventMatch) }
+    TextInput(match, { match = it; update { m -> m.copy(eventMatch = it.take(80)) } }, "Only events containing (optional)")
+    Text("For example \u201cClient\u201d or \u201cMeeting\u201d. Leave it empty for every event.", style = Type.tiny,
+        modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+}
+
 /* -------------------------------------------------------------- Gestures -------------------------------------------------------------- */
 
 @Composable
@@ -713,7 +768,8 @@ private fun GesturesPage(data: LauncherData, apps: List<AppEntry>, ui: UiState, 
         SettingRow("Long press", "Edit home screen", Glyph.pencil)
         Spacer(Modifier.height(22.dp))
         SectionLabel("On your apps")
-        Text("Sideways across the rows of apps at the bottom.", style = Type.small, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+        Text("Sideways across your pinned rows. On the most-used row, sideways shows more apps.", style = Type.small,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         row(Gesture.ROWS_LEFT)
         row(Gesture.ROWS_RIGHT)
         Spacer(Modifier.height(22.dp))

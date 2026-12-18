@@ -262,6 +262,17 @@ private fun AppMenuSheet(app: AppEntry, sheet: Sheet.AppMenu, data: LauncherData
         })
         add(Triple(Glyph.pencil, "Rename") { ui.sheet = Sheet.Rename(app.key) })
         add(Triple(Glyph.tag, "Tags") { ui.sheet = Sheet.Tags(app.key) })
+        val pausing = app.key in data.settings.pauseApps
+        add(Triple(Glyph.quiet, if (pausing) "Don't pause before opening" else "Pause before opening") {
+            actions.store.updateSettings { s -> s.copy(pauseApps = if (pausing) s.pauseApps - app.key else s.pauseApps + app.key) }
+            val on = data.modes.filter { it.pauseDistracting }.map { it.name }
+            ui.toast(when {
+                pausing -> "$label opens straight away again"
+                on.isEmpty() -> "$label will pause in modes with Pause turned on. Turn it on in a mode's settings."
+                else -> "$label pauses first in ${on.joinToString(", ")}"
+            })
+            ui.sheet = null
+        })
         val hidden = app.key in data.hidden
         add(Triple(if (hidden) Glyph.eye else Glyph.eyeOff, if (hidden) "Show in the drawer" else "Hide from the drawer") {
             actions.store.update { d -> d.copy(hidden = if (hidden) d.hidden - app.key else d.hidden + app.key) }
@@ -436,6 +447,7 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
         is PickPurpose.FocusApps -> data.mode(purpose.modeId)?.focusApps.orEmpty()
         is PickPurpose.GestureApp -> emptyList()
         is PickPurpose.DriveApp -> listOfNotNull(data.settings.driveApps[purpose.tile])
+        PickPurpose.PauseApps -> data.settings.pauseApps.toList()
     }
     val chosen = remember { mutableStateListOf<String>().apply { addAll(initial) } }
     var query by remember { mutableStateOf("") }
@@ -446,11 +458,13 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
         is PickPurpose.FocusApps -> "Apps for ${data.mode(purpose.modeId)?.name ?: "this mode"}"
         is PickPurpose.GestureApp -> "Open which app?"
         is PickPurpose.DriveApp -> "Choose ${purpose.tile.label} app"
+        PickPurpose.PauseApps -> "Apps to pause"
     }
     SheetTitle(title, when {
         single -> null
         purpose == PickPurpose.Dock -> "Tap in the order you want them. Up to ${data.pinnedLimit()}."
         purpose == PickPurpose.DrawerFavorites -> "Tap in the order you want them. Up to ${data.favoritesLimit()}."
+        purpose == PickPurpose.PauseApps -> "Each one waits a few seconds before opening, in modes with Pause on."
         else -> "Tap in the order you want them."
     })
     TextInput(query, { query = it }, "Search", capitalize = false)
@@ -507,6 +521,7 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
                 PickPurpose.Dock -> actions.store.updateMode(pinnedOwner.id) { it.copy(dock = picked.take(data.pinnedLimit())) }
                 PickPurpose.DrawerFavorites -> actions.store.update { it.copy(drawerFavorites = picked.take(data.favoritesLimit())) }
                 is PickPurpose.FocusApps -> actions.store.updateMode(purpose.modeId) { it.copy(focusApps = picked) }
+                PickPurpose.PauseApps -> actions.store.updateSettings { it.copy(pauseApps = picked.toSet()) }
                 is PickPurpose.GestureApp, is PickPurpose.DriveApp -> Unit
             }
             ui.sheet = null
@@ -624,7 +639,8 @@ private fun GesturePickSheet(gesture: Gesture, data: LauncherData, apps: List<Ap
     val accent = LocalAccent.current
     SheetTitle(gestureName(gesture))
     val choices = buildList {
-        if (gesture == Gesture.SWIPE_UP || gesture == Gesture.SWIPE_DOWN) add(ActionKind.DRAWER)
+        // Any gesture can open your apps. Swipe up or down always does one of the two.
+        add(ActionKind.DRAWER)
         addAll(listOf(
             ActionKind.NOTIFICATIONS, ActionKind.QUICK_SETTINGS, ActionKind.DND, ActionKind.LOCK,
             ActionKind.MODE_NEXT, ActionKind.MODE_PREV, ActionKind.MODES, ActionKind.ALARMS, ActionKind.CALENDAR,

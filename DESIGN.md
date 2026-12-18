@@ -47,7 +47,12 @@ What the research behind this launcher settled on, so later changes keep the sam
 ## Layout
 
 - Home: header (mode chip), blocks in a two-column flow, open space, then the app rows (pinned,
-  then most used) and the search bar. Blocks are direct children of one layout so they keep
+  then most used) and the search bar. The most-used row is one row of pages: a sideways swipe on
+  it flips to the next apps (the page follows the thumb a little, then slides), small dots show
+  where you are, and it is back on the first page each time you come home. After Do Not Disturb,
+  a glass card above the rows sums up what came in.
+- Pause: pure black with one breathing circle (4 s in, 4 s out) around the app's icon. "Not now"
+  is the primary button; "Open" stays quiet until the countdown ends. Blocks are direct children of one layout so they keep
   identity and slide on a spring when reordered. Things you look at sit high; things you tap sit
   in the bottom third, where the thumb is.
 - Minimal (any mode can be; Quiet is, with Do Not Disturb): black, a 92 dp extra-light clock, the

@@ -15,6 +15,7 @@ import dev.bags156.launcher.data.Store
 import dev.bags156.launcher.data.FrequentRow
 import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.system.Bluetooth
+import dev.bags156.launcher.system.CalendarModes
 import dev.bags156.launcher.system.Dnd
 import dev.bags156.launcher.system.DriveConnection
 import dev.bags156.launcher.system.Media
@@ -32,6 +33,8 @@ class LauncherApp : Application() {
     lateinit var drive: DriveConnection
         private set
     internal lateinit var locations: ModeLocations
+        private set
+    internal lateinit var calendar: CalendarModes
         private set
     lateinit var widgetHost: AppWidgetHost
         private set
@@ -51,9 +54,10 @@ class LauncherApp : Application() {
         Bluetooth.start(this)
         drive = DriveConnection(this, store, scope)
         locations = ModeLocations(this, store, scope)
+        calendar = CalendarModes(this, store, scope)
         Media.start(this)
         Dnd.start(this)
-        // The most-used row only changes while the screen is off, so apps never shift under your thumb.
+        // The most-used row only changes while the screen is off or waking, so apps never shift under your thumb.
         ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 when (intent.action) {
@@ -62,7 +66,12 @@ class LauncherApp : Application() {
                         drive.resumeAfterLock()
                         refreshFrequentRow(previousMode)
                     }
-                    Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> drive.resumeAfterLock()
+                    Intent.ACTION_SCREEN_ON -> {
+                        drive.resumeAfterLock()
+                        calendar.refresh()
+                        refreshFrequentRow()
+                    }
+                    Intent.ACTION_USER_PRESENT -> drive.resumeAfterLock()
                 }
             }
         }, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
@@ -73,14 +82,17 @@ class LauncherApp : Application() {
     }
 
     fun currentMode(data: dev.bags156.launcher.data.LauncherData) =
-        ModeResolver.resolve(data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value, drive.session.value, locations.inside.value)
+        ModeResolver.resolve(
+            data, LocalDateTime.now(), Bluetooth.connected.value, Dnd.since.value, drive.session.value,
+            locations.inside.value, calendar.active.value,
+        )
 
     fun refreshFrequentRow(previousMode: dev.bags156.launcher.data.Mode? = null) {
         val installed = apps.apps.value.map { it.key }.toSet()
         if (installed.isEmpty()) return
         store.update { d ->
             val mode = previousMode ?: currentMode(d)
-            val ranking = FrequentRow.ranking(d, d.pinnedOf(mode).toSet(), installed)
+            val ranking = FrequentRow.ranking(d, d.pinnedOf(mode).toSet(), installed, mode.id)
             val row = FrequentRow.update(d.frequent, ranking, d.settings.columns)
             if (row == d.frequent) d else d.copy(frequent = row)
         }

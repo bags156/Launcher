@@ -104,8 +104,9 @@ class MainActivity : ComponentActivity() {
         // Window: wallpaper shows through only when a mode asks for it; the status bar follows Look.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(app.store.state, Bluetooth.connected, Dnd.since, app.drive.session, app.locations.inside) { data, bt, dnd, drive, places ->
-                    val mode = ModeResolver.resolve(data, LocalDateTime.now(), bt, dnd, drive, places)
+                val context = combine(app.locations.inside, app.calendar.active) { places, events -> places to events }
+                combine(app.store.state, Bluetooth.connected, Dnd.since, app.drive.session, context) { data, bt, dnd, drive, (places, events) ->
+                    val mode = ModeResolver.resolve(data, LocalDateTime.now(), bt, dnd, drive, places, events)
                     val wallpaper = mode.id != DRIVE_MODE_ID && data.backgroundOf(mode).kind == BackgroundKind.WALLPAPER
                     Pair(wallpaper, data.settings.showStatusBar)
                 }.distinctUntilChanged().collect { (wallpaper, statusBar) ->
@@ -168,6 +169,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.locations.prepareForHome()
+        app.calendar.refresh()
+        dev.bags156.launcher.system.Missed.refresh()
         runCatching { app.widgetHost.startListening() }
     }
 
@@ -291,6 +294,27 @@ class MainActivity : ComponentActivity() {
 /** Debug builds only: sample content and a starting screen, for CI screenshots. */
 object Demo {
     fun apply(activity: MainActivity, app: LauncherApp, ui: UiState, intent: Intent) {
+        if (intent.hasExtra("calendarEvent")) {
+            // A pretend event happening now ("none" for none), for the calendar trigger.
+            val title = intent.getStringExtra("calendarEvent").orEmpty()
+            app.calendar.simulated = if (title.isEmpty() || title == "none") emptyList()
+            else listOf(dev.bags156.launcher.data.EventNow(title, busy = true, allDay = false))
+            ui.reset()
+            return
+        }
+        if (intent.hasExtra("pauseApp")) {
+            // Marks an app distracting and turns the pause on in the main mode ("none" undoes it).
+            val pkg = intent.getStringExtra("pauseApp").orEmpty()
+            val key = app.apps.apps.value.firstOrNull { it.pkg == pkg }?.key
+            app.store.update { d ->
+                d.copy(
+                    settings = d.settings.copy(pauseApps = setOfNotNull(key)),
+                    modes = d.modes.mapIndexed { i, m -> if (i == 0) m.copy(pauseDistracting = key != null) else m },
+                )
+            }
+            ui.reset()
+            return
+        }
         if (intent.hasExtra("androidAuto")) {
             app.store.updateMode(DRIVE_MODE_ID) { it.copy(enabled = !intent.getBooleanExtra("disableDrive", false)) }
             app.drive.simulateProjection(intent.getBooleanExtra("androidAuto", false))

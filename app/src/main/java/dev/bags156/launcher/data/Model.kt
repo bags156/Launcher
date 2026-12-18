@@ -2,6 +2,7 @@ package dev.bags156.launcher.data
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDateTime
 
 /*
  * Everything the launcher remembers, as plain data. Saved as one JSON file (Store) and in backups.
@@ -17,7 +18,7 @@ enum class AppsDisplay { ROW, GRID, FOLDER }
 enum class Gesture { SWIPE_UP, SWIPE_DOWN, DOUBLE_TAP, SWIPE_LEFT, SWIPE_RIGHT, ROWS_LEFT, ROWS_RIGHT, CLOCK_TAP, DATE_TAP }
 enum class ActionKind { NONE, DRAWER, SEARCH, NOTIFICATIONS, QUICK_SETTINGS, LOCK, APP, EDIT, MODES, DND, MODE_NEXT, MODE_PREV, ALARMS, CALENDAR }
 enum class BackgroundKind { BLACK, PHOTO, WALLPAPER }
-enum class TriggerKind { MANUAL, TIME, BLUETOOTH, DND, LOCATION }
+enum class TriggerKind { MANUAL, TIME, BLUETOOTH, DND, LOCATION, CALENDAR }
 
 internal const val WORKDAY_MODE_ID = "work"
 
@@ -69,6 +70,12 @@ data class Mode(
     val place: ModePlace? = null,
     /** Stays on while Do Not Disturb is on instead of giving way to the Do Not Disturb mode. */
     val keepOnDnd: Boolean = false,
+    /** Calendar trigger: only events you're busy for (not ones marked free). */
+    val eventBusyOnly: Boolean = true,
+    /** Calendar trigger: only events whose title contains this. Blank means any event. */
+    val eventMatch: String = "",
+    /** Opening an app from Settings.pauseApps shows a pause first while this mode is on. */
+    val pauseDistracting: Boolean = false,
 )
 
 data class GestureAction(val kind: ActionKind, val app: String = "")
@@ -114,6 +121,10 @@ data class Settings(
     val homeLabels: Boolean = false,
     val driveAndroidAuto: Boolean = true,
     val driveApps: Map<DriveTile, String> = emptyMap(),
+    /** Apps that get a pause before opening, in modes with Mode.pauseDistracting. */
+    val pauseApps: Set<String> = emptySet(),
+    /** After Do Not Disturb, a card on home sums up the notifications that came in. */
+    val missedCard: Boolean = true,
 )
 
 data class LauncherData(
@@ -135,6 +146,8 @@ data class LauncherData(
     val drawerFavorites: List<String> = emptyList(),
     /** The last version of Preset applied, so it's applied once. */
     val presetVersion: Int = 0,
+    /** When and where you open each app, for the most-used row (Habits). */
+    val habits: Map<String, AppHabit> = emptyMap(),
 ) {
     fun mode(id: String): Mode? = modes.firstOrNull { it.id == id }
     /** Regular modes share the first mode's pins unless they have opted out. */
@@ -301,6 +314,8 @@ fun Mode.toJson(): JSONObject = JSONObject()
         JSONObject().put("latitude", it.latitude).put("longitude", it.longitude).put("radiusMeters", it.radiusMeters)
     } ?: JSONObject.NULL)
     .put("keepOnDnd", keepOnDnd)
+    .put("eventBusyOnly", eventBusyOnly).put("eventMatch", eventMatch)
+    .put("pauseDistracting", pauseDistracting)
 
 private fun placeFromJson(o: JSONObject?): ModePlace? {
     if (o == null) return null
@@ -333,6 +348,9 @@ fun modeFromJson(o: JSONObject): Mode {
         shareMainPins = if (o.isNull("shareMainPins")) null else o.optBoolean("shareMainPins"),
         place = placeFromJson(o.optJSONObject("place")),
         keepOnDnd = o.optBoolean("keepOnDnd", false),
+        eventBusyOnly = o.optBoolean("eventBusyOnly", true),
+        eventMatch = o.optString("eventMatch").trim().take(80),
+        pauseDistracting = o.optBoolean("pauseDistracting", false),
     )
 }
 
@@ -359,6 +377,8 @@ fun Settings.toJson(): JSONObject = JSONObject()
     .put("drawerList", drawerList).put("drawerSearchTop", drawerSearchTop).put("homeLabels", homeLabels)
     .put("driveAndroidAuto", driveAndroidAuto)
     .put("driveApps", JSONObject().also { apps -> driveApps.forEach { (tile, key) -> apps.put(tile.name, key) } })
+    .put("pauseApps", pauseApps.toList().toJsonArray())
+    .put("missedCard", missedCard)
 
 fun settingsFromJson(o: JSONObject?): Settings {
     if (o == null) return Settings()
@@ -413,6 +433,8 @@ fun settingsFromJson(o: JSONObject?): Settings {
                 if (key.isNotBlank()) put(tile, key)
             }
         },
+        pauseApps = o.optJSONArray("pauseApps").strings().filter { it.isNotBlank() }.toSet(),
+        missedCard = o.optBoolean("missedCard", d.missedCard),
     )
 }
 
@@ -431,6 +453,7 @@ fun LauncherData.toJson(): JSONObject = JSONObject()
     .put("frequent", frequent.toJsonArray())
     .put("drawerFavorites", drawerFavorites.toJsonArray())
     .put("presetVersion", presetVersion)
+    .put("habits", Habits.toJson(habits, System.currentTimeMillis()))
 
 /**
  * 2: the keyboard no longer opens with every swipe into the drawer (0.2.0).
@@ -489,6 +512,7 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
         frequent = o.optJSONArray("frequent").strings(),
         drawerFavorites = o.optJSONArray("drawerFavorites").strings(),
         presetVersion = o.optInt("presetVersion", 0),
+        habits = Habits.fromJson(o.optJSONObject("habits")),
     )
 }
 
@@ -500,7 +524,7 @@ object DrawerFavorites {
     fun shown(data: LauncherData, onHome: Set<String>, installed: Set<String>, size: Int): List<String> {
         val mine = data.drawerFavorites.filter { it in installed && it !in data.hidden }.distinct().take(size)
         if (!data.settings.favoritesAutoFill || mine.size >= size) return mine
-        val fill = FrequentRow.ranking(data, onHome + mine, installed).take(size - mine.size)
+        val fill = FrequentRow.lifetime(data, onHome + mine, installed).take(size - mine.size)
         return mine + fill
     }
 
@@ -523,12 +547,26 @@ object DrawerFavorites {
  * the slots of apps that dropped out are refilled, in order of use.
  */
 object FrequentRow {
-    fun ranking(data: LauncherData, skip: Set<String>, installed: Set<String>): List<String> =
+    /** All-time launch counts. Steady, for the drawer's favorites. */
+    fun lifetime(data: LauncherData, skip: Set<String>, installed: Set<String>): List<String> =
         data.usage.entries.asSequence()
             .filter { it.key !in data.hidden && it.key !in skip && it.key in installed && it.value > 0 }
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenByDescending { data.lastUsed[it.key] ?: 0L })
             .map { it.key }
             .toList()
+
+    /** For the most-used row: what you open at this hour and in this mode, recent habits first. */
+    fun ranking(
+        data: LauncherData, skip: Set<String>, installed: Set<String>,
+        modeId: String = "", time: LocalDateTime = LocalDateTime.now(), now: Long = System.currentTimeMillis(),
+    ): List<String> {
+        val candidates = (data.habits.keys + data.usage.keys).filter { it !in data.hidden && it !in skip && it in installed }
+        return Habits.ranking(data, candidates, now, time, modeId)
+    }
+
+    /** The pages after the row: the next apps in the ranking, [size] at a time, at most [count] pages. */
+    fun morePages(shown: List<String>, ranking: List<String>, size: Int, count: Int): List<List<String>> =
+        ranking.filterNot { it in shown }.chunked(size.coerceAtLeast(1)).take(count)
 
     fun update(old: List<String>, ranking: List<String>, size: Int): List<String> {
         val top = ranking.take(size)

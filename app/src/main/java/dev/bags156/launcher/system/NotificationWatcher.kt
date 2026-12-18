@@ -45,6 +45,7 @@ class NotificationWatcher : NotificationListenerService() {
 
     private fun publish() {
         val list = runCatching { activeNotifications }.getOrNull() ?: return
+        Missed.update(list.toList(), packageName)
         _dots.value = list.asSequence()
             .filter { it.isClearable && !it.isOngoing }
             .map { it.packageName }

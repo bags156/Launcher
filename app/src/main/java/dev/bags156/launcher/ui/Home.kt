@@ -142,10 +142,11 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
     val dnd by Dnd.since.collectAsState()
     val drive by app.drive.session.collectAsState()
     val places by app.locations.inside.collectAsState()
+    val events by app.calendar.active.collectAsState()
     val now by rememberNow()
     val battery by rememberBattery()
 
-    val mode = remember(data, now, bt, dnd, drive, places) { ModeResolver.resolve(data, now, bt, dnd, drive, places) }
+    val mode = remember(data, now, bt, dnd, drive, places, events) { ModeResolver.resolve(data, now, bt, dnd, drive, places, events) }
     val driving = mode.id == DRIVE_MODE_ID
     val background = if (driving) dev.bags156.launcher.data.Background() else data.backgroundOf(mode)
     val context = LocalContext.current
@@ -296,6 +297,11 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
                 }
 
                 Sheets(data, mode, apps, ui, actions)
+                AnimatedContent(
+                    targetState = ui.pause,
+                    transitionSpec = { fadeIn(Motion.effects()).togetherWith(fadeOut(Motion.effects())) },
+                    label = "pause",
+                ) { entry -> if (entry != null) PauseScreen(entry, mode, data, ui, actions) }
                 Toast(ui.message) { ui.message = null }
             }
         }
@@ -676,6 +682,7 @@ private fun HomeScreen(
                         }
                     }
                 }
+                MissedCard(env, actions)
                 AppRows(env, ui, actions, dragOpen)
                 AnimatedContent(
                     targetState = ui.editing,
@@ -874,12 +881,16 @@ private fun AppRows(env: HomeEnv, ui: UiState, actions: Actions, dragOpen: Modif
     val cols = env.settings.columns
     val limit = env.data.pinnedLimit()
     val pinned = owner.dock.mapNotNull { env.apps[it] }.take(limit)
-    val frequent = if (!env.settings.frequentRow) emptyList() else remember(env.data, owner.dock, env.apps) {
+    // The most-used row, then up to two more pages of the next apps, for a sideways swipe on the row.
+    val frequentPages = if (!env.settings.frequentRow) emptyList() else remember(env.data, owner.dock, env.apps, env.mode.id) {
         val skip = owner.dock.toSet()
         val installed = env.apps.keys
-        val ranking = FrequentRow.ranking(env.data, skip, installed)
-        FrequentRow.shown(env.data.frequent, ranking, skip, installed, cols, env.data.hidden).mapNotNull { env.apps[it] }
+        val ranking = FrequentRow.ranking(env.data, skip, installed, env.mode.id)
+        val first = FrequentRow.shown(env.data.frequent, ranking, skip, installed, cols, env.data.hidden)
+        if (first.isEmpty()) emptyList()
+        else (listOf(first) + FrequentRow.morePages(first, ranking, cols, 2)).map { page -> page.mapNotNull { env.apps[it] } }
     }
+    val frequent = frequentPages.firstOrNull().orEmpty()
     val editing = env.editing
     val rows = if (editing) env.settings.pinnedRows else (pinned.size + cols - 1) / cols
     if (rows == 0 && frequent.isEmpty()) return
@@ -935,10 +946,12 @@ private fun AppRows(env: HomeEnv, ui: UiState, actions: Actions, dragOpen: Modif
         }
     }
 
-    Column(
-        dragOpen.then(sideways).graphicsLayer { translationX = shift.value }.fillMaxWidth().padding(horizontal = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(if (labels) 10.dp else 18.dp),
-    ) {
+    val gap = if (labels) 10.dp else 18.dp
+    Column(dragOpen.fillMaxWidth().padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
+      if (rows > 0) Column(
+        sideways.graphicsLayer { translationX = shift.value }.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(gap),
+      ) {
         for (r in 0 until rows) {
             Row(Modifier.fillMaxWidth()) {
                 for (c in 0 until cols) {
@@ -1028,25 +1041,125 @@ private fun AppRows(env: HomeEnv, ui: UiState, actions: Actions, dragOpen: Modif
                 }
             }
         }
+      }
         if (frequent.isNotEmpty()) {
             if (editing) Text(
-                "Most used, fills in on its own",
+                "Most used, fills in on its own. Swipe it sideways for more.",
                 style = Type.label.copy(color = Ink.Text2).onPhoto(env.glass),
                 modifier = Modifier.padding(start = 10.dp, top = 4.dp),
             )
-            Row(Modifier.fillMaxWidth().graphicsLayer { alpha = if (editing) 0.45f else 1f }) {
-                frequent.forEach { app ->
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                        AppIcon(
-                            app, env.label(app), iconSize, env.settings.iconStyle,
-                            showLabel = labels,
-                            dot = !editing && env.settings.notificationDots && app.pkg in env.dots,
-                            labelColor = if (env.glass) Ink.Text else Ink.Text2,
-                            onLongClick = if (editing) null else ({ ui.sheet = Sheet.AppMenu(app.key) }),
-                        ) { bounds -> if (!editing) actions.launch(app, bounds) }
-                    }
+            AppPages(frequentPages, ui, enabled = !editing) { app ->
+                AppIcon(
+                    app, env.label(app), iconSize, env.settings.iconStyle,
+                    showLabel = labels,
+                    dot = !editing && env.settings.notificationDots && app.pkg in env.dots,
+                    labelColor = if (env.glass) Ink.Text else Ink.Text2,
+                    onLongClick = if (editing) null else ({ ui.sheet = Sheet.AppMenu(app.key) }),
+                ) { bounds -> if (!editing) actions.launch(app, bounds) }
+            }
+        }
+    }
+}
+
+/**
+ * Pages of apps that a sideways swipe flips through: left for the next page, right for the one
+ * before, wrapping around. The page follows your finger a little and goes back to the first page
+ * each time you come home. [content] draws one app of a row; with [rows] false, each page is a
+ * column of names instead.
+ */
+@Composable
+private fun AppPages(
+    pages: List<List<dev.bags156.launcher.data.AppEntry>>,
+    ui: UiState,
+    enabled: Boolean,
+    label: String = "Most used",
+    rows: Boolean = true,
+    dotsStart: Boolean = false,
+    pageTitle: (Int) -> String? = { null },
+    content: @Composable (dev.bags156.launcher.data.AppEntry) -> Unit,
+) {
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val threshold = with(density) { 64.dp.toPx() }
+    val maxShift = with(density) { 48.dp.toPx() }
+    var page by remember { mutableStateOf(0) }
+    var direction by remember { mutableStateOf(1) }
+    val shift = remember { Animatable(0f) }
+    LaunchedEffect(ui.homeEntered) { page = 0 }
+    val count = pages.size
+    val current = page.coerceIn(0, (count - 1).coerceAtLeast(0))
+    val canFlip = enabled && count > 1
+    val countNow by rememberUpdatedState(count)
+    val currentNow by rememberUpdatedState(current)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = "$label, page ${current + 1} of $count" }
+            .pointerInput(canFlip) {
+                if (!canFlip) return@pointerInput
+                var total = 0f
+                var armed = false
+                detectHorizontalDragGestures(
+                    onDragStart = { total = 0f; armed = false },
+                    onDragEnd = {
+                        if (armed && countNow > 1) {
+                            direction = if (total < 0) 1 else -1
+                            page = (currentNow + direction).mod(countNow)
+                            Haptics.confirm(view)
+                        }
+                        scope.launch { shift.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 500f)) }
+                    },
+                    onDragCancel = { scope.launch { shift.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 500f)) } },
+                ) { change, amount ->
+                    change.consume()
+                    total += amount
+                    val nowArmed = abs(total) > threshold
+                    if (nowArmed != armed) { armed = nowArmed; if (armed) Haptics.threshold(view) }
+                    val pull = maxShift * kotlin.math.tanh(total / (maxShift * 2.2f))
+                    scope.launch { shift.snapTo(pull) }
                 }
-                repeat(cols - frequent.size) { Spacer(Modifier.weight(1f)) }
+            },
+    ) {
+        AnimatedContent(
+            targetState = current,
+            transitionSpec = {
+                val d = direction
+                (slideInHorizontally(Motion.spatial()) { d * it / 4 } + fadeIn(Motion.effects()))
+                    .togetherWith(slideOutHorizontally(Motion.spatial()) { -d * it / 4 } + fadeOut(Motion.effects()))
+            },
+            modifier = Modifier.fillMaxWidth().graphicsLayer { translationX = shift.value; alpha = if (enabled) 1f else 0.45f },
+            label = "app-pages",
+        ) { index ->
+            val apps = pages.getOrNull(index).orEmpty()
+            if (rows) {
+                Row(Modifier.fillMaxWidth()) {
+                    val size = pages.firstOrNull()?.size ?: apps.size
+                    apps.forEach { app -> Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) { content(app) } }
+                    repeat((size - apps.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth()) {
+                    pageTitle(index)?.let { Text(it, style = Type.tiny.copy(color = Ink.Faint), modifier = Modifier.padding(bottom = 4.dp)) }
+                    apps.forEach { app -> content(app) }
+                }
+            }
+        }
+        if (count > 1 && enabled) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = if (dotsStart) Arrangement.spacedBy(6.dp)
+                else Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            ) {
+                repeat(count) { i ->
+                    val on by animateFloatAsState(if (i == current) 1f else 0f, Motion.effects(), label = "dot")
+                    Box(
+                        Modifier
+                            .size(width = 4.dp + 6.dp * on, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(Ink.Text.copy(alpha = 0.28f + 0.5f * on))
+                    )
+                }
             }
         }
     }
@@ -1113,7 +1226,22 @@ private fun MinimalHome(env: HomeEnv, ui: UiState, actions: Actions, connection:
                         if (apps.isEmpty()) {
                             Text("Long-press to choose the apps that show here.", style = Type.small)
                         }
-                        apps.forEachIndexed { i, app -> MinimalApp(app, env, i, ui, actions) }
+                        // A sideways swipe on the names shows your most-used apps, and back.
+                        val mostUsed = remember(env.data, owner.dock, env.apps, env.mode.id) {
+                            if (!env.settings.frequentRow) emptyList() else {
+                                val skip = apps.map { it.key }.toSet()
+                                FrequentRow.ranking(env.data, skip, env.apps.keys, env.mode.id).take(5).mapNotNull { env.apps[it] }
+                            }
+                        }
+                        if (mostUsed.isEmpty() || apps.isEmpty()) {
+                            apps.forEachIndexed { i, app -> MinimalApp(app, env, i, ui, actions) }
+                        } else {
+                            AppPages(listOf(apps, mostUsed), ui, enabled = true, label = "Apps", rows = false, dotsStart = true,
+                                pageTitle = { if (it == 1) "Most used" else null }) { app ->
+                                val list = if (app in apps) apps else mostUsed
+                                MinimalApp(app, env, list.indexOf(app), ui, actions)
+                            }
+                        }
                     }
                     Spacer(Modifier.height(22.dp))
                 }
