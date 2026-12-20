@@ -630,12 +630,15 @@ private fun SignalsBlock(env: HomeEnv, actions: Actions) {
                 next += count
                 val cell = (total - StripDivider * (count - 1)) / count
                 val inner = with(density) { (cell - 8.dp).toPx() }
+                // Captions share one size per line, the largest at which all of them fit.
+                val captions = line.filter { it.action == null }.map { it.caption ?: it.title }
+                val captionSize = remember(captions, inner) { captions.minOfOrNull { fitCaption(measurer, it, inner) } ?: 12f }
                 Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
                     line.forEachIndexed { i, signal ->
                         if (i > 0) Box(Modifier.width(StripDivider).height(30.dp).background(Color.White.copy(alpha = 0.14f)))
                         androidx.compose.runtime.key(signal.key) {
                             val size = remember(signal.value, inner) { fitStripValue(measurer, signal.value, inner) }
-                            SignalCell(signal, env, actions, Modifier.weight(1f), size)
+                            SignalCell(signal, env, actions, Modifier.weight(1f), size, captionSize)
                         }
                     }
                 }
@@ -660,8 +663,22 @@ private fun fitStripValue(measurer: androidx.compose.ui.text.TextMeasurer, value
     return size
 }
 
+/** The caption's size, 12 sp down to 10 sp, at which it fits in [width] px (beyond that it ends in "…"). */
+private fun fitCaption(measurer: androidx.compose.ui.text.TextMeasurer, caption: String, width: Float): Float {
+    var size = 12f
+    while (size > 10f && measurer.measure(caption, Type.tiny.copy(fontSize = size.sp), maxLines = 1, softWrap = false).size.width > width) size -= 0.5f
+    return size
+}
+
 @Composable
-private fun SignalCell(signal: dev.bags156.launcher.data.Signal, env: HomeEnv, actions: Actions, modifier: Modifier, valueSize: Float) {
+private fun SignalCell(
+    signal: dev.bags156.launcher.data.Signal,
+    env: HomeEnv,
+    actions: Actions,
+    modifier: Modifier,
+    valueSize: Float,
+    captionSize: Float,
+) {
     val accent = LocalAccent.current
     val app = remember(env.apps, signal.pkg) {
         env.apps.values.firstOrNull { it.pkg == signal.pkg && it.profile == dev.bags156.launcher.data.Profile.PERSONAL }
@@ -696,7 +713,12 @@ private fun SignalCell(signal: dev.bags156.launcher.data.Signal, env: HomeEnv, a
         Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
             val action = signal.action
             if (action == null) {
-                Text(signal.caption ?: signal.title, style = Type.tiny.copy(color = Ink.Text2), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    signal.caption ?: signal.title,
+                    style = Type.tiny.copy(color = Ink.Text2, fontSize = captionSize.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             } else {
                 Box(
                     Modifier
