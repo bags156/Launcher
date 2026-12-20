@@ -170,7 +170,10 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
     LauncherTheme(accent, iconSizePercent = data.settings.iconSizePercent, iconShape = data.settings.iconShape) {
         val onPhoto = background.kind != BackgroundKind.BLACK
         val appMap = remember(apps) { apps.associateBy { it.key } }
-        val smart = rememberSmart(now, media, battery, data.settings.searchCalendar && dev.bags156.launcher.search.Providers.hasCalendar(context))
+        // With a Now playing block in this mode, the song shows there; the line under the date moves
+        // on to the next alarm, event or battery instead of repeating it.
+        val songInBlock = mode.blocks.any { it.type == BlockType.MEDIA }
+        val smart = rememberSmart(now, if (songInBlock) null else media, battery, data.settings.searchCalendar && dev.bags156.launcher.search.Providers.hasCalendar(context))
         val env = HomeEnv(data, mode, appMap, now, smart, media, dots, onPhoto, ui.editing, dnd = dnd > 0L,
             signals = signals, signalsPending = signalsPending)
 

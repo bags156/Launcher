@@ -134,11 +134,13 @@ fun Card(
     corner: Dp = 24.dp,
     border: Color? = null,
     padding: Dp = 16.dp,
+    /** How frosted: more keeps small text readable over a bright photo. */
+    weight: Float = 1f,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier
-            .glass(RoundedCornerShape(corner), edgeColor = border)
+            .glass(RoundedCornerShape(corner), weight = weight, edgeColor = border)
             .padding(padding),
         content = content,
     )

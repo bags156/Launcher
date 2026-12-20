@@ -473,7 +473,8 @@ private fun MediaBlock(env: HomeEnv, ui: UiState) {
         }
         return
     }
-    Card(glass = env.glass, padding = 12.dp, modifier = Modifier.fillMaxWidth()) {
+    // As frosted as the Your apps strip, so the artist stays readable over a bright sky.
+    Card(glass = env.glass, padding = 12.dp, weight = 1.5f, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(Ink.Raised).tap { Media.openApp(context) },
@@ -485,7 +486,7 @@ private fun MediaBlock(env: HomeEnv, ui: UiState) {
             }
             Column(Modifier.weight(1f).tap { Media.openApp(context) }) {
                 Text(media.title, style = Type.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (media.artist.isNotBlank()) Text(media.artist, style = Type.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (media.artist.isNotBlank()) Text(media.artist, style = Type.small.copy(color = Ink.Text2), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             MediaButton(Glyph.prev, "Previous") { Media.previous() }
             MediaButton(if (media.playing) Glyph.pause else Glyph.play, if (media.playing) "Pause" else "Play", big = true) { Media.playPause() }
