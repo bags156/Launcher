@@ -138,14 +138,19 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
     val shortcuts by app.apps.shortcuts.collectAsState()
     val dots by NotificationWatcher.dots.collectAsState()
     val media by Media.now.collectAsState()
-    // The Now playing card steps aside a few minutes after you pause, and comes back when you play.
-    var pauseExpired by remember { mutableStateOf(false) }
-    LaunchedEffect(media?.playing, media?.title, media?.pkg) {
-        pauseExpired = false
-        if (media?.playing == false) {
-            delay(PAUSED_CARD_MS)
-            pauseExpired = true
+    // The Now playing card steps aside a few minutes after you pause, counted from the pause itself
+    // (so a launcher restart or update doesn't start the wait over), and comes back when you play.
+    var pauseCheck by remember { mutableStateOf(0) }
+    LaunchedEffect(media?.playing, media?.pausedAt) {
+        val m = media ?: return@LaunchedEffect
+        if (!m.playing) {
+            val left = PAUSED_CARD_MS - (android.os.SystemClock.elapsedRealtime() - m.pausedAt)
+            if (left > 0) delay(left)
+            pauseCheck++
         }
+    }
+    val cardMedia = media?.takeIf {
+        pauseCheck >= 0 && (it.playing || android.os.SystemClock.elapsedRealtime() - it.pausedAt < PAUSED_CARD_MS)
     }
     val signals by app.signals.items.collectAsState()
     val signalsPending by app.signals.pending.collectAsState()
@@ -183,7 +188,7 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
         // on to the next alarm, event or battery instead of repeating it.
         val songInBlock = mode.blocks.any { it.type == BlockType.MEDIA }
         val smart = rememberSmart(now, if (songInBlock) null else media, battery, data.settings.searchCalendar && dev.bags156.launcher.search.Providers.hasCalendar(context))
-        val env = HomeEnv(data, mode, appMap, now, smart, if (pauseExpired) null else media, dots, onPhoto, ui.editing, dnd = dnd > 0L,
+        val env = HomeEnv(data, mode, appMap, now, smart, cardMedia, dots, onPhoto, ui.editing, dnd = dnd > 0L,
             signals = signals, signalsPending = signalsPending)
 
         BoxWithConstraints(Modifier.fillMaxSize().background(if (background.kind == BackgroundKind.WALLPAPER) Color.Transparent else Ink.Black)) {
