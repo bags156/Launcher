@@ -616,13 +616,14 @@ private fun SignalsBlock(env: HomeEnv, actions: Actions) {
     val density = LocalDensity.current
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().semantics { contentDescription = "Your apps" }) {
         val gap = 8.dp
+        val total = maxWidth
         val rows = dev.bags156.launcher.data.Signals.tileRows(env.signals.size)
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             var next = 0
             rows.forEach { (count, columns) ->
                 val row = env.signals.subList(next, next + count)
                 next += count
-                val tileWidth = (maxWidth - gap * (columns - 1)) / columns
+                val tileWidth = (total - gap * (columns - 1)) / columns
                 // One number size per row, the largest that fits every value in it.
                 val inner = with(density) { (tileWidth - TilePadding * 2).toPx() }
                 val valueSize = remember(row.map { it.value }, inner) { row.minOf { fitValue(measurer, it.value, inner) } }
