@@ -701,6 +701,20 @@ tap_text "Study" exact || exit 1
 tap_text "When I pick it" exact || exit 1
 adb shell input keyevent KEYCODE_HOME
 
+# Your apps: the stand-in app shares a car, readiness and mug; Lock turns the car from unlocked to locked.
+# The sample home first: it resets the blocks, and "signals on" then adds Your apps under the clock.
+demo --es screen home
+demo --es signals on
+sleep 2
+if ! has_desc "Car, Unlocked"; then shoot signals-missing 0; echo "Expected the Your apps block with the car"; exit 1; fi
+grep -q 'content-desc="Readiness, 84"' ui.xml || { echo "Expected readiness in Your apps"; exit 1; }
+shoot 27i-your-apps 0
+tap_text "Lock Car" exact || exit 1
+sleep 3
+if ! has_desc "Car, Locked"; then shoot signals-lock-failed 0; echo "Expected the car to show Locked after Lock"; exit 1; fi
+shoot 27j-your-apps-locked 0
+demo --es signals off
+
 # Swipe right set to open apps, alongside the usual swipe up.
 demo --es screen home --es gesture SWIPE_RIGHT=DRAWER
 sleep 2

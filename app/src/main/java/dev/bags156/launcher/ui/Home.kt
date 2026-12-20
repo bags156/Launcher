@@ -138,6 +138,8 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
     val shortcuts by app.apps.shortcuts.collectAsState()
     val dots by NotificationWatcher.dots.collectAsState()
     val media by Media.now.collectAsState()
+    val signals by app.signals.items.collectAsState()
+    val signalsPending by app.signals.pending.collectAsState()
     val bt by Bluetooth.connected.collectAsState()
     val dnd by Dnd.since.collectAsState()
     val drive by app.drive.session.collectAsState()
@@ -169,7 +171,8 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
         val onPhoto = background.kind != BackgroundKind.BLACK
         val appMap = remember(apps) { apps.associateBy { it.key } }
         val smart = rememberSmart(now, media, battery, data.settings.searchCalendar && dev.bags156.launcher.search.Providers.hasCalendar(context))
-        val env = HomeEnv(data, mode, appMap, now, smart, media, dots, onPhoto, ui.editing, dnd = dnd > 0L)
+        val env = HomeEnv(data, mode, appMap, now, smart, media, dots, onPhoto, ui.editing, dnd = dnd > 0L,
+            signals = signals, signalsPending = signalsPending)
 
         BoxWithConstraints(Modifier.fillMaxSize().background(if (background.kind == BackgroundKind.WALLPAPER) Color.Transparent else Ink.Black)) {
             val density = LocalDensity.current
@@ -762,7 +765,7 @@ private fun Header(env: HomeEnv, ui: UiState) {
 @Composable
 private fun BlockTools(block: Block, mode: Mode, ui: UiState, actions: Actions) {
     val configurable = block.type in setOf(BlockType.APPS, BlockType.NOTE, BlockType.WIDGET, BlockType.CLOCK, BlockType.FREQUENT)
-    val canHalf = block.type !in setOf(BlockType.CLOCK, BlockType.MEDIA, BlockType.CALENDAR)
+    val canHalf = block.type !in setOf(BlockType.CLOCK, BlockType.MEDIA, BlockType.CALENDAR, BlockType.SIGNALS)
     Row(
         Modifier.height(44.dp).glass(RoundedCornerShape(22.dp), weight = 1.8f).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -2,5 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <activity android:name=".IconRenderingCheckActivity" android:exported="true" />
+        <!-- Stand-in for your apps' signals, for the CI walkthrough. Not exported. -->
+        <provider
+            android:name=".DebugSignalsProvider"
+            android:authorities="${applicationId}.debugsignals"
+            android:exported="false" />
     </application>
 </manifest>

@@ -29,6 +29,10 @@
     <!-- Observe the Android Auto connection provider from the phone. -->
     <queries>
         <provider android:authorities="androidx.car.app.connection" />
+        <!-- Your apps that share signals for the "Your apps" block (docs/signals.md). -->
+        <provider android:authorities="io.github.bags156.hyundailock.signals" />
+        <provider android:authorities="io.github.bags156.oura.signals" />
+        <provider android:authorities="io.github.bags156.embermug.signals" />
     </queries>
 
     <application
