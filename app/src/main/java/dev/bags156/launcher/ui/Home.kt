@@ -138,6 +138,15 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
     val shortcuts by app.apps.shortcuts.collectAsState()
     val dots by NotificationWatcher.dots.collectAsState()
     val media by Media.now.collectAsState()
+    // The Now playing card steps aside a few minutes after you pause, and comes back when you play.
+    var pauseExpired by remember { mutableStateOf(false) }
+    LaunchedEffect(media?.playing, media?.title, media?.pkg) {
+        pauseExpired = false
+        if (media?.playing == false) {
+            delay(PAUSED_CARD_MS)
+            pauseExpired = true
+        }
+    }
     val signals by app.signals.items.collectAsState()
     val signalsPending by app.signals.pending.collectAsState()
     val bt by Bluetooth.connected.collectAsState()
@@ -174,7 +183,7 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
         // on to the next alarm, event or battery instead of repeating it.
         val songInBlock = mode.blocks.any { it.type == BlockType.MEDIA }
         val smart = rememberSmart(now, if (songInBlock) null else media, battery, data.settings.searchCalendar && dev.bags156.launcher.search.Providers.hasCalendar(context))
-        val env = HomeEnv(data, mode, appMap, now, smart, media, dots, onPhoto, ui.editing, dnd = dnd > 0L,
+        val env = HomeEnv(data, mode, appMap, now, smart, if (pauseExpired) null else media, dots, onPhoto, ui.editing, dnd = dnd > 0L,
             signals = signals, signalsPending = signalsPending)
 
         BoxWithConstraints(Modifier.fillMaxSize().background(if (background.kind == BackgroundKind.WALLPAPER) Color.Transparent else Ink.Black)) {
@@ -1441,3 +1450,6 @@ private fun MinimalApp(app: dev.bags156.launcher.data.AppEntry, env: HomeEnv, in
             .padding(vertical = 8.dp),
     )
 }
+
+/** How long the Now playing card stays after you pause. */
+private const val PAUSED_CARD_MS = 5 * 60_000L

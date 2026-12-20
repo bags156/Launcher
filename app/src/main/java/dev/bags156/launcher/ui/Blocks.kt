@@ -459,7 +459,7 @@ private fun MediaBlock(env: HomeEnv, ui: UiState) {
                     Column(Modifier.weight(1f)) {
                         Text("Now playing", style = Type.body)
                         Text(
-                            if (NotificationWatcher.isAllowed(context)) "Shows up while music or a podcast plays"
+                            if (NotificationWatcher.isAllowed(context)) "Shows up while music or a podcast plays, and for 5 minutes after you pause"
                             else "Needs notification access. Tap to allow.",
                             style = Type.tiny,
                         )
