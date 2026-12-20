@@ -168,6 +168,11 @@ data class LauncherData(
         if (pinnedOwner(mode).id != mode.id && mode.dock.isNotEmpty() && mode.dock != pinnedOf(mode)) mode.dock else emptyList()
     fun pinnedLimit(): Int = settings.pinnedRows * settings.columns
     fun favoritesLimit(): Int = settings.favoriteRows * settings.columns
+
+    companion object {
+        /** Drawer favorites scroll with the list, so they can run long: 20 rows is 100 apps at five across. */
+        const val MAX_FAVORITE_ROWS = 20
+    }
     fun backgroundOf(mode: Mode): Background = mode.background ?: modes.firstOrNull()?.background ?: Background()
     fun labelOf(key: String, original: String): String = renames[key]?.takeIf { it.isNotBlank() } ?: original
     fun allTags(): List<String> = tags.values.flatten().toSortedSet(String.CASE_INSENSITIVE_ORDER).toList()
@@ -427,7 +432,7 @@ fun settingsFromJson(o: JSONObject?): Settings {
         glassHint = o.optBoolean("glassHint", false),
         pinnedRows = o.optInt("pinnedRows", d.pinnedRows).coerceIn(1, 3),
         frequentRow = o.optBoolean("frequentRow", d.frequentRow),
-        favoriteRows = o.optInt("favoriteRows", d.favoriteRows).coerceIn(1, 6),
+        favoriteRows = o.optInt("favoriteRows", d.favoriteRows).coerceIn(1, LauncherData.MAX_FAVORITE_ROWS),
         favoritesAutoFill = o.optBoolean("favoritesAutoFill", d.favoritesAutoFill),
         drawerList = o.optBoolean("drawerList", d.drawerList),
         drawerSearchTop = o.optBoolean("drawerSearchTop", d.drawerSearchTop),

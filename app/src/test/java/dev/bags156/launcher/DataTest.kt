@@ -79,6 +79,17 @@ class DataTest {
         assertEquals(data.drawerFavorites, back.drawerFavorites)
     }
 
+    @Test fun favoritesCanRunPastSixRows() {
+        // The Kvaesitso setup wrote seven rows (35 favorites); loading used to clamp it to six.
+        val seven = LauncherData().let { it.copy(settings = it.settings.copy(columns = 5, favoriteRows = 7)) }
+        val back = launcherDataFromJson(JSONObject(seven.toJson().toString()))
+        assertEquals(7, back.settings.favoriteRows)
+        assertEquals(35, back.favoritesLimit())
+        val many = JSONObject(seven.toJson().toString()).apply { getJSONObject("settings").put("favoriteRows", 99) }
+        assertEquals(LauncherData.MAX_FAVORITE_ROWS, launcherDataFromJson(many).settings.favoriteRows)
+        assertEquals(100, launcherDataFromJson(many).favoritesLimit())
+    }
+
     @Test fun iconSizeLoadsOldBackupsAndClampsImportedValues() {
         fun load(size: Int?): Int {
             val settings = JSONObject().put("columns", 6)
