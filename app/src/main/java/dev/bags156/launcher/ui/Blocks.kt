@@ -586,9 +586,10 @@ private val SignalAlert = Color(0xFFFF8A7A)
 
 /**
  * "Your apps": live values your own apps share (readiness, sleep, activity and steps from Oura, the
- * car, the mug), as equal frosted tiles under the clock: the number, what it is, a short note.
- * Up to four to a row; more make balanced rows (five is three and two). Tap a tile to open its app,
- * its button (like Lock) to act. Shows nothing until one of your apps shares a signal.
+ * car, the mug), in one slim frosted strip under the clock: each value over a few words, like
+ * "84 / Readiness" or "Locked / 4h ago". Up to six in a line. A value turns red only when it needs
+ * you, and its button (like Lock) takes the place of its words. Tap a value to open its app. Shows
+ * nothing until one of your apps shares a signal.
  */
 @Composable
 private fun SignalsBlock(env: HomeEnv, actions: Actions) {
@@ -614,22 +615,28 @@ private fun SignalsBlock(env: HomeEnv, actions: Actions) {
     }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = LocalDensity.current
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().semantics { contentDescription = "Your apps" }) {
-        val gap = 8.dp
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .glass(RoundedCornerShape(22.dp), weight = 1.5f)
+            .semantics { contentDescription = "Your apps" }
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+    ) {
         val total = maxWidth
-        val rows = dev.bags156.launcher.data.Signals.tileRows(env.signals.size)
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             var next = 0
-            rows.forEach { (count, columns) ->
-                val row = env.signals.subList(next, next + count)
+            dev.bags156.launcher.data.Signals.stripLines(env.signals.size).forEach { count ->
+                val line = env.signals.subList(next, next + count)
                 next += count
-                val tileWidth = (total - gap * (columns - 1)) / columns
-                // One number size per row, the largest that fits every value in it.
-                val inner = with(density) { (tileWidth - TilePadding * 2).toPx() }
-                val valueSize = remember(row.map { it.value }, inner) { row.minOf { fitValue(measurer, it.value, inner) } }
-                Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    row.forEach { signal ->
-                        androidx.compose.runtime.key(signal.key) { SignalTile(signal, env, actions, tileWidth, valueSize) }
+                val cell = (total - StripDivider * (count - 1)) / count
+                val inner = with(density) { (cell - 8.dp).toPx() }
+                Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                    line.forEachIndexed { i, signal ->
+                        if (i > 0) Box(Modifier.width(StripDivider).height(30.dp).background(Color.White.copy(alpha = 0.14f)))
+                        androidx.compose.runtime.key(signal.key) {
+                            val size = remember(signal.value, inner) { fitStripValue(measurer, signal.value, inner) }
+                            SignalCell(signal, env, actions, Modifier.weight(1f), size)
+                        }
                     }
                 }
             }
@@ -637,20 +644,24 @@ private fun SignalsBlock(env: HomeEnv, actions: Actions) {
     }
 }
 
-private val TilePadding = 10.dp
-private val TileValue = androidx.compose.ui.text.TextStyle(
-    fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = Ink.Text, fontFeatureSettings = "tnum",
-)
+private val StripDivider = 1.dp
 
-/** The largest size, from 26 sp down to 15 sp, at which [value] fits on one line in [width] px. */
-private fun fitValue(measurer: androidx.compose.ui.text.TextMeasurer, value: String, width: Float): Float {
-    var size = 26f
-    while (size > 15f && measurer.measure(value, TileValue.copy(fontSize = size.sp), maxLines = 1, softWrap = false).size.width > width) size -= 1f
+/** Numbers (and temperatures, steps, "—") in the date's typeface; a word like "Locked" smaller, in the body face. */
+private fun stripStyle(value: String): androidx.compose.ui.text.TextStyle =
+    if (value.all { it.isDigit() || it in ",.%°FC—- " }) androidx.compose.ui.text.TextStyle(
+        fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, fontFeatureSettings = "tnum",
+    ) else Type.body.copy(fontWeight = FontWeight.Medium, fontSize = 15.sp)
+
+/** The size, from the value's own size down to 11 sp, at which it fits on one line in [width] px. */
+private fun fitStripValue(measurer: androidx.compose.ui.text.TextMeasurer, value: String, width: Float): Float {
+    val style = stripStyle(value)
+    var size = style.fontSize.value
+    while (size > 11f && measurer.measure(value, style.copy(fontSize = size.sp), maxLines = 1, softWrap = false).size.width > width) size -= 1f
     return size
 }
 
 @Composable
-private fun SignalTile(signal: dev.bags156.launcher.data.Signal, env: HomeEnv, actions: Actions, width: Dp, valueSize: Float) {
+private fun SignalCell(signal: dev.bags156.launcher.data.Signal, env: HomeEnv, actions: Actions, modifier: Modifier, valueSize: Float) {
     val accent = LocalAccent.current
     val app = remember(env.apps, signal.pkg) {
         env.apps.values.firstOrNull { it.pkg == signal.pkg && it.profile == dev.bags156.launcher.data.Profile.PERSONAL }
@@ -659,55 +670,53 @@ private fun SignalTile(signal: dev.bags156.launcher.data.Signal, env: HomeEnv, a
     val attention = signal.state == dev.bags156.launcher.data.SignalState.ATTENTION
     val idle = signal.state == dev.bags156.launcher.data.SignalState.IDLE
     val pending = signal.key in env.signalsPending
-    val shape = RoundedCornerShape(20.dp)
     val open: () -> Unit = { if (app != null && !env.editing) actions.launch(app) }
     Column(
-        Modifier
-            .width(width)
-            .fillMaxHeight()
-            .glass(shape, weight = 1.2f, edgeColor = if (attention) SignalAlert.copy(alpha = 0.7f) else null)
+        modifier
+            .clip(RoundedCornerShape(14.dp))
             .semantics { contentDescription = "${signal.title}, ${signal.value}" }
             .tap(label = signal.title, onClick = open)
-            .padding(horizontal = TilePadding, vertical = 12.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
     ) {
-        Text(
-            signal.value,
-            style = TileValue.copy(
-                fontSize = valueSize.sp,
-                lineHeight = (valueSize * 1.15f).sp,
-                color = when { attention -> SignalAlert; idle -> Ink.Muted; else -> Ink.Text },
-            ),
-            maxLines = 1,
-            softWrap = false,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(signal.title, style = Type.tiny.copy(color = Ink.Text2), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        signal.detail?.let {
-            Text(it, style = Type.tiny.copy(color = Ink.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
+            val style = stripStyle(signal.value)
+            Text(
+                signal.value,
+                style = style.copy(
+                    fontSize = valueSize.sp,
+                    lineHeight = (valueSize * 1.15f).sp,
+                    color = when { attention -> SignalAlert; idle -> Ink.Muted; else -> Ink.Text },
+                ),
+                maxLines = 1,
+                softWrap = false,
+            )
         }
-        val action = signal.action
-        if (action != null) {
-            Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier
-                    .height(28.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (pending) Ink.Line2 else if (attention) SignalAlert else accent)
-                    .semantics { contentDescription = "$action ${signal.title}" }
-                    .then(
-                        if (pending || env.editing) Modifier
-                        else Modifier.tap(label = action) {
-                            actions.app.signals.act(signal) { ok, message ->
-                                if (!ok || message != null) actions.ui.toast(message ?: "$action didn't go through")
+        // Its words, or its button in their place: the strip stays the same height either way.
+        Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
+            val action = signal.action
+            if (action == null) {
+                Text(signal.caption ?: signal.title, style = Type.tiny.copy(color = Ink.Text2), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                Box(
+                    Modifier
+                        .height(22.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(if (pending) Ink.Line2 else if (attention) SignalAlert else accent)
+                        .semantics { contentDescription = "$action ${signal.title}" }
+                        .then(
+                            if (pending || env.editing) Modifier
+                            else Modifier.tap(label = action) {
+                                actions.app.signals.act(signal) { ok, message ->
+                                    if (!ok || message != null) actions.ui.toast(message ?: "$action didn't go through")
+                                }
                             }
-                        }
-                    )
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(if (pending) "…" else action, style = Type.small.copy(color = Ink.Black, fontWeight = FontWeight.SemiBold))
+                        )
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (pending) "…" else action, style = Type.tiny.copy(color = Ink.Black, fontWeight = FontWeight.SemiBold))
+                }
             }
         }
     }

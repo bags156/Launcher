@@ -21,20 +21,20 @@ class DebugSignalsProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
     override fun query(u: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
-        val c = MatrixCursor(arrayOf("id", "title", "value", "detail", "state", "progress", "action", "updated"))
+        val c = MatrixCursor(arrayOf("id", "title", "value", "detail", "state", "progress", "action", "updated", "caption"))
         if (!on) return c
         val now = System.currentTimeMillis()
         // Oura's four numbers, then the car, then the mug: the real apps' order.
-        c.addRow(arrayOf<Any?>("readiness", "Readiness", "84", "Optimal", "ok", 0.84, null, now))
-        c.addRow(arrayOf<Any?>("sleep", "Sleep", "88", "7h 41m", "ok", 0.88, null, now))
-        c.addRow(arrayOf<Any?>("activity", "Activity", "72", "312 cal", "ok", 0.72, null, now))
-        c.addRow(arrayOf<Any?>("steps", "Steps", "6,240", "Goal 8,000", "ok", 0.78, null, now))
+        c.addRow(arrayOf<Any?>("readiness", "Readiness", "84", "Optimal", "ok", 0.84, null, now, null))
+        c.addRow(arrayOf<Any?>("sleep", "Sleep", "88", "7h 41m", "ok", 0.88, null, now, null))
+        c.addRow(arrayOf<Any?>("activity", "Activity", "72", "312 cal", "ok", 0.72, null, now, null))
+        c.addRow(arrayOf<Any?>("steps", "Steps", "6,240", "Goal 8,000", "ok", 0.78, null, now, null))
         when (car) {
-            "unlocked" -> c.addRow(arrayOf<Any?>("car", "Car", "Unlocked", "Auto-lock in 2 min", "attention", null, "Lock", now))
-            "locking" -> c.addRow(arrayOf<Any?>("car", "Car", "Locking…", null, "busy", null, null, now))
-            else -> c.addRow(arrayOf<Any?>("car", "Car", "Locked", "Updated just now", "ok", null, null, now))
+            "unlocked" -> c.addRow(arrayOf<Any?>("car", "Car", "Unlocked", "Auto-lock in 2 min", "attention", null, "Lock", now, "Locks in 2m"))
+            "locking" -> c.addRow(arrayOf<Any?>("car", "Car", "Locking…", null, "busy", null, null, now, null))
+            else -> c.addRow(arrayOf<Any?>("car", "Car", "Locked", "Updated 12 min ago", "ok", null, null, now, "12m ago"))
         }
-        if (mug) c.addRow(arrayOf<Any?>("mug", "Mug", "131°F", "Heating to 135°F", "busy", 0.82, null, now))
+        if (mug) c.addRow(arrayOf<Any?>("mug", "Mug", "131°F", "Heating to 135°F", "busy", 0.82, null, now, null))
         return c
     }
 

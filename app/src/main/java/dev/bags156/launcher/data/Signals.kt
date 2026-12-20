@@ -28,6 +28,8 @@ data class Signal(
     val title: String,
     val value: String,
     val detail: String? = null,
+    /** A few words for under the value where room is tight, like "4h ago"; the title when absent. */
+    val caption: String? = null,
     val state: SignalState = SignalState.IDLE,
     /** 0 to 1 for the ring around the icon, or null for no ring. */
     val progress: Float? = null,
@@ -54,26 +56,19 @@ object Signals {
     )
 
     /**
-     * The order of [sources], and each app's own order within it, so tiles never trade places. A
-     * tile that needs you says so in red where it is.
+     * The order of [sources], and each app's own order within it, so values never trade places.
+     * One that needs you turns red where it is.
      */
     fun ordered(signals: List<Signal>, sources: List<SignalSource>): List<Signal> {
         fun place(s: Signal) = sources.indexOfFirst { it.pkg == s.pkg }.let { if (it < 0) Int.MAX_VALUE else it }
         return signals.sortedBy { place(it) }
     }
 
-    /**
-     * How [n] tiles fill rows: (tiles in the row, its columns). Up to four to a row and balanced, so
-     * no row is left with one straggler (five is three and two); one or two tiles stay a third wide
-     * instead of stretching across.
-     */
-    fun tileRows(n: Int): List<Pair<Int, Int>> {
-        if (n <= 0) return emptyList()
-        if (n <= 2) return listOf(n to 3)
-        val rows = (n + 3) / 4
-        val base = n / rows
-        val extra = n % rows
-        return List(rows) { i -> (base + if (i < extra) 1 else 0).let { it to it } }
+    /** How many of [n] values go in each line of the strip: one line up to six, then two, the first one fuller. */
+    fun stripLines(n: Int): List<Int> = when {
+        n <= 0 -> emptyList()
+        n <= 6 -> listOf(n)
+        else -> listOf((n + 1) / 2, n / 2)
     }
 
     /**
@@ -101,6 +96,7 @@ object Signals {
             title = title,
             value = value,
             detail = text("detail", 40),
+            caption = text("caption", 14),
             state = SignalState.parse(column("state") as? String),
             progress = progress,
             action = text("action", 14),
