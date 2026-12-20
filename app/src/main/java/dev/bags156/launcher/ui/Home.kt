@@ -12,6 +12,8 @@ import androidx.compose.animation.core.Animatable
 import dev.bags156.launcher.system.Dnd
 import dev.bags156.launcher.data.TriggerKind
 import dev.bags156.launcher.data.FrequentRow
+import dev.bags156.launcher.data.drawnBesideClock
+import dev.bags156.launcher.data.signalsBesideClock
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.border
 import androidx.compose.animation.scaleOut
@@ -172,7 +174,7 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
         val appMap = remember(apps) { apps.associateBy { it.key } }
         val smart = rememberSmart(now, media, battery, data.settings.searchCalendar && dev.bags156.launcher.search.Providers.hasCalendar(context))
         val env = HomeEnv(data, mode, appMap, now, smart, media, dots, onPhoto, ui.editing, dnd = dnd > 0L,
-            signals = signals, signalsPending = signalsPending)
+            signals = signals, signalsPending = signalsPending, signalsBesideClock = mode.signalsBesideClock())
 
         BoxWithConstraints(Modifier.fillMaxSize().background(if (background.kind == BackgroundKind.WALLPAPER) Color.Transparent else Ink.Black)) {
             val density = LocalDensity.current
@@ -590,8 +592,10 @@ private fun HomeScreen(
                         val appear = remember(mode.id) { Animatable(0f) }
                         LaunchedEffect(mode.id) { appear.animateTo(1f, Motion.spatialSlow()) }
                         Box(Modifier.graphicsLayer { alpha = appear.value; translationY = (1f - appear.value) * 24.dp.toPx() }) {
-                            BlockFlow(mode.blocks.map { it.size }, gap = 14.dp, modifier = Modifier.fillMaxWidth()) {
-                                mode.blocks.forEach { block ->
+                            // Your apps beside the clock take no row of their own, except while arranging.
+                            val shown = if (ui.editing) mode.blocks else mode.blocks.filterNot { it.drawnBesideClock(mode) }
+                            BlockFlow(shown.map { it.size }, gap = 14.dp, modifier = Modifier.fillMaxWidth()) {
+                                shown.forEach { block ->
                                     androidx.compose.runtime.key(block.id) {
                                         val dragging = dragId == block.id
                                         val selected = ui.editing && ui.selectedBlock == block.id
@@ -764,7 +768,7 @@ private fun Header(env: HomeEnv, ui: UiState) {
 /** The selected block's tools: width, settings, remove. */
 @Composable
 private fun BlockTools(block: Block, mode: Mode, ui: UiState, actions: Actions) {
-    val configurable = block.type in setOf(BlockType.APPS, BlockType.NOTE, BlockType.WIDGET, BlockType.CLOCK, BlockType.FREQUENT)
+    val configurable = block.type in setOf(BlockType.APPS, BlockType.NOTE, BlockType.WIDGET, BlockType.CLOCK, BlockType.FREQUENT, BlockType.SIGNALS)
     val canHalf = block.type !in setOf(BlockType.CLOCK, BlockType.MEDIA, BlockType.CALENDAR, BlockType.SIGNALS)
     Row(
         Modifier.height(44.dp).glass(RoundedCornerShape(22.dp), weight = 1.8f).padding(horizontal = 4.dp),

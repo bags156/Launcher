@@ -197,6 +197,24 @@ private fun BlockSettingsSheet(block: Block, mode: Mode, data: LauncherData, ui:
             Spacer(Modifier.height(8.dp))
             GhostButton("Clock style", Modifier.fillMaxWidth(), icon = Glyph.palette) { ui.sheet = null; ui.page = Page.LOOK }
         }
+        BlockType.SIGNALS -> {
+            SheetTitle("Your apps", "Live from Hyundai Lock, Oura Ring and Ember Mug.")
+            SectionLabel("Show as")
+            Segmented(
+                listOf(true to "Rings by the clock", false to "Cards here"),
+                block.besideClock,
+                { v -> update { b -> b.copy(besideClock = v) } },
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                when {
+                    !block.besideClock -> "A row of cards in this spot, with details like when the car auto-locks."
+                    mode.blocks.none { it.type == BlockType.CLOCK } -> "This mode has no clock, so they show as cards in this spot."
+                    else -> "A ring for each app to the right of the time, with its value and button (like Lock)."
+                },
+                style = Type.tiny,
+            )
+        }
         BlockType.FREQUENT -> {
             SheetTitle("Frequent apps")
             var title by remember { mutableStateOf(block.title) }

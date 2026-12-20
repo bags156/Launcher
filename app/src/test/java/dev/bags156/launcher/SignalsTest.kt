@@ -7,11 +7,15 @@ import dev.bags156.launcher.data.Mode
 import dev.bags156.launcher.data.Signal
 import dev.bags156.launcher.data.SignalState
 import dev.bags156.launcher.data.Signals
+import dev.bags156.launcher.data.blockFromJson
+import dev.bags156.launcher.data.drawnBesideClock
+import dev.bags156.launcher.data.signalsBesideClock
 import dev.bags156.launcher.data.launcherDataFromJson
 import dev.bags156.launcher.data.toJson
 import dev.bags156.launcher.data.withSignalsBlock
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,5 +76,28 @@ class SignalsTest {
         val removed = loaded.copy(modes = loaded.modes.map { m -> m.copy(blocks = m.blocks.filterNot { it.type == BlockType.SIGNALS }) })
         val again = launcherDataFromJson(JSONObject(removed.toJson().toString()))
         assertTrue(again.modes[0].blocks.none { it.type == BlockType.SIGNALS })
+    }
+
+    @Test fun ringsSitBesideTheClockByDefaultAndOnlyWhenThereIsOne() {
+        // 0.6.0 files have no setting yet: their Your apps block moves beside the clock.
+        val saved = Block(id = "s", type = BlockType.SIGNALS).toJson().apply { remove("besideClock") }
+        assertTrue(blockFromJson(saved).besideClock)
+        val cards = Block(id = "s", type = BlockType.SIGNALS, besideClock = false)
+        assertFalse(blockFromJson(JSONObject(cards.toJson().toString())).besideClock)
+
+        val clock = Block(id = "c", type = BlockType.CLOCK)
+        val rings = Block(id = "s", type = BlockType.SIGNALS)
+        val withClock = Mode(id = "everyday", name = "Everyday", blocks = listOf(clock, rings))
+        assertTrue(withClock.signalsBesideClock())
+        assertTrue(rings.drawnBesideClock(withClock))
+        // No clock: the block shows as cards in its own spot.
+        val noClock = Mode(id = "bare", name = "Bare", blocks = listOf(rings))
+        assertFalse(noClock.signalsBesideClock())
+        assertFalse(rings.drawnBesideClock(noClock))
+        // Set to cards: nothing beside the clock.
+        val asCards = withClock.copy(blocks = listOf(clock, cards))
+        assertFalse(asCards.signalsBesideClock())
+        assertFalse(cards.drawnBesideClock(asCards))
+        assertFalse(clock.drawnBesideClock(withClock))
     }
 }
