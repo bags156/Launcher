@@ -25,12 +25,12 @@ class DebugSignalsProvider : ContentProvider() {
         if (!on) return c
         val now = System.currentTimeMillis()
         when (car) {
-            "unlocked" -> c.addRow(arrayOf("car", "Car", "Unlocked", "Auto-lock in 2 min", "attention", null, "Lock", now))
-            "locking" -> c.addRow(arrayOf("car", "Car", "Locking…", null, "busy", null, null, now))
-            else -> c.addRow(arrayOf("car", "Car", "Locked", "Engine off", "ok", null, null, now))
+            "unlocked" -> c.addRow(arrayOf<Any?>("car", "Car", "Unlocked", "Auto-lock in 2 min", "attention", null, "Lock", now))
+            "locking" -> c.addRow(arrayOf<Any?>("car", "Car", "Locking…", null, "busy", null, null, now))
+            else -> c.addRow(arrayOf<Any?>("car", "Car", "Locked", "Engine off", "ok", null, null, now))
         }
-        c.addRow(arrayOf("readiness", "Readiness", "84", "Optimal", "ok", 0.84, null, now))
-        c.addRow(arrayOf("mug", "Mug", "131°F", "Heating to 135°F", "busy", 0.82, null, now))
+        c.addRow(arrayOf<Any?>("readiness", "Readiness", "84", "Optimal", "ok", 0.84, null, now))
+        c.addRow(arrayOf<Any?>("mug", "Mug", "131°F", "Heating to 135°F", "busy", 0.82, null, now))
         return c
     }
 
