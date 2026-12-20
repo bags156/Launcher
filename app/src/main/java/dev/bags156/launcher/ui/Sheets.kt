@@ -98,6 +98,7 @@ private fun AddBlockSheet(mode: Mode, ui: UiState, actions: Actions) {
         BlockChoice(BlockType.NOTE, "Note", "Checklists and Markdown", Glyph.note),
         BlockChoice(BlockType.MEDIA, "Now playing", "Shows while something plays", Glyph.music),
         BlockChoice(BlockType.CALENDAR, "Coming up", "Your next events", Glyph.calendar),
+        BlockChoice(BlockType.SIGNALS, "Your apps", "Car, readiness and mug at a glance", Glyph.bolt),
         BlockChoice(BlockType.FREQUENT, "Frequent apps", "Fills itself as you go", Glyph.sparkle),
         BlockChoice(BlockType.CLOCK, "Clock", "With greeting and smart line", Glyph.clock),
     )

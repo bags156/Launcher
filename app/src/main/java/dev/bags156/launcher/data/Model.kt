@@ -12,7 +12,7 @@ import java.time.LocalDateTime
 enum class ClockStyle { GLASS, THIN, MONO, WORDS, STACKED }
 enum class IconStyle { ORIGINAL, THEMED, LETTERS }
 enum class IconShape { DEFAULT, CIRCLE, ROUNDED_SQUARE }
-enum class BlockType { CLOCK, APPS, NOTE, WIDGET, MEDIA, CALENDAR, FREQUENT }
+enum class BlockType { CLOCK, APPS, NOTE, WIDGET, MEDIA, CALENDAR, FREQUENT, SIGNALS }
 enum class BlockSize { HALF, FULL }
 enum class AppsDisplay { ROW, GRID, FOLDER }
 enum class Gesture { SWIPE_UP, SWIPE_DOWN, DOUBLE_TAP, SWIPE_LEFT, SWIPE_RIGHT, ROWS_LEFT, ROWS_RIGHT, CLOCK_TAP, DATE_TAP }
@@ -150,6 +150,11 @@ data class LauncherData(
     val habits: Map<String, AppHabit> = emptyMap(),
     /** Apps you keep off the most-used row. They stay in the drawer and search. */
     val notFrequent: Set<String> = emptySet(),
+    /**
+     * The "Your apps" block has been placed under the clock once; after that it's yours to move or
+     * remove. Files from before it existed load with false and get it once.
+     */
+    val signalsBlockAdded: Boolean = true,
 ) {
     fun mode(id: String): Mode? = modes.firstOrNull { it.id == id }
     /** Regular modes share the first mode's pins unless they have opted out. */
@@ -457,6 +462,7 @@ fun LauncherData.toJson(): JSONObject = JSONObject()
     .put("presetVersion", presetVersion)
     .put("habits", Habits.toJson(habits, System.currentTimeMillis()))
     .put("notFrequent", notFrequent.toList().toJsonArray())
+    .put("signalsBlockAdded", signalsBlockAdded)
 
 /**
  * 2: the keyboard no longer opens with every swipe into the drawer (0.2.0).
@@ -517,7 +523,18 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
         presetVersion = o.optInt("presetVersion", 0),
         habits = Habits.fromJson(o.optJSONObject("habits")),
         notFrequent = o.optJSONArray("notFrequent").strings().filter { it.isNotBlank() }.toSet(),
-    )
+        signalsBlockAdded = o.optBoolean("signalsBlockAdded", false),
+    ).let { if (it.signalsBlockAdded) it else it.copy(modes = withSignalsBlock(it.modes), signalsBlockAdded = true) }
+}
+
+/**
+ * Puts a "Your apps" block right under the clock in each full home that has a clock and none yet.
+ * It shows nothing until one of your apps shares a signal.
+ */
+fun withSignalsBlock(modes: List<Mode>): List<Mode> = modes.map { m ->
+    val clock = m.blocks.indexOfFirst { it.type == BlockType.CLOCK }
+    if (m.minimal || m.id == "drive" || clock < 0 || m.blocks.any { it.type == BlockType.SIGNALS }) m
+    else m.copy(blocks = m.blocks.toMutableList().apply { add(clock + 1, Block(id = newId(), type = BlockType.SIGNALS)) })
 }
 
 /**

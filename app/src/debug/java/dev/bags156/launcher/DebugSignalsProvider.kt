@@ -1,0 +1,65 @@
+package dev.bags156.launcher
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+
+/**
+ * Debug builds only: a stand-in for your apps, so the CI walkthrough can show the "Your apps" block
+ * and press its Lock button. It follows the same contract as the real apps (docs/signals.md).
+ * Empty until the walkthrough turns it on.
+ */
+class DebugSignalsProvider : ContentProvider() {
+    private val uri: Uri by lazy { Uri.parse("content://${context!!.packageName}.debugsignals/signals") }
+    private val main = Handler(Looper.getMainLooper())
+
+    override fun onCreate(): Boolean = true
+
+    override fun query(u: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
+        val c = MatrixCursor(arrayOf("id", "title", "value", "detail", "state", "progress", "action", "updated"))
+        if (!on) return c
+        val now = System.currentTimeMillis()
+        when (car) {
+            "unlocked" -> c.addRow(arrayOf("car", "Car", "Unlocked", "Auto-lock in 2 min", "attention", null, "Lock", now))
+            "locking" -> c.addRow(arrayOf("car", "Car", "Locking…", null, "busy", null, null, now))
+            else -> c.addRow(arrayOf("car", "Car", "Locked", "Engine off", "ok", null, null, now))
+        }
+        c.addRow(arrayOf("readiness", "Readiness", "84", "Optimal", "ok", 0.84, null, now))
+        c.addRow(arrayOf("mug", "Mug", "131°F", "Heating to 135°F", "busy", 0.82, null, now))
+        return c
+    }
+
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+        when (method) {
+            "demo" -> {
+                on = arg == "on"
+                car = "unlocked"
+            }
+            "action" -> {
+                if (arg != "car" || car != "unlocked") return Bundle().apply { putBoolean("ok", false); putString("message", "Nothing to do") }
+                car = "locking"
+                main.postDelayed({ car = "locked"; changed() }, 1_500L)
+            }
+            else -> return null
+        }
+        changed()
+        return Bundle().apply { putBoolean("ok", true) }
+    }
+
+    private fun changed() = context?.contentResolver?.notifyChange(uri, null)
+
+    override fun getType(uri: Uri): String? = null
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+    private companion object {
+        @Volatile var on = false
+        @Volatile var car = "unlocked"
+    }
+}

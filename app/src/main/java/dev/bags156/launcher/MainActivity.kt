@@ -100,6 +100,11 @@ class MainActivity : ComponentActivity() {
                 app.locations.watch()
             }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                app.signals.watch()
+            }
+        }
 
         // Window: wallpaper shows through only when a mode asks for it; the status bar follows Look.
         lifecycleScope.launch {
@@ -294,6 +299,18 @@ class MainActivity : ComponentActivity() {
 /** Debug builds only: sample content and a starting screen, for CI screenshots. */
 object Demo {
     fun apply(activity: MainActivity, app: LauncherApp, ui: UiState, intent: Intent) {
+        if (intent.hasExtra("signals")) {
+            // Debug builds: the stand-in app's car, readiness and mug, with a "Your apps" block under the clock.
+            val on = intent.getStringExtra("signals") == "on"
+            runCatching {
+                activity.contentResolver.call(
+                    android.net.Uri.parse("content://${activity.packageName}.debugsignals/signals"), "demo", if (on) "on" else "off", null,
+                )
+            }
+            if (on) app.store.update { d -> d.copy(modes = dev.bags156.launcher.data.withSignalsBlock(d.modes)) }
+            ui.reset()
+            return
+        }
         if (intent.hasExtra("calendarEvent")) {
             // A pretend event happening now ("none" for none), for the calendar trigger.
             val title = intent.getStringExtra("calendarEvent").orEmpty()

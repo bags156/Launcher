@@ -16,6 +16,7 @@ import dev.bags156.launcher.data.FrequentRow
 import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.system.Bluetooth
 import dev.bags156.launcher.system.CalendarModes
+import dev.bags156.launcher.system.SignalsWatcher
 import dev.bags156.launcher.system.Dnd
 import dev.bags156.launcher.system.DriveConnection
 import dev.bags156.launcher.system.Media
@@ -36,6 +37,8 @@ class LauncherApp : Application() {
         private set
     internal lateinit var calendar: CalendarModes
         private set
+    internal lateinit var signals: SignalsWatcher
+        private set
     lateinit var widgetHost: AppWidgetHost
         private set
     lateinit var widgetManager: AppWidgetManager
@@ -55,6 +58,7 @@ class LauncherApp : Application() {
         drive = DriveConnection(this, store, scope)
         locations = ModeLocations(this, store, scope)
         calendar = CalendarModes(this, store, scope)
+        signals = SignalsWatcher(this, scope)
         Media.start(this)
         Dnd.start(this)
         // The most-used row only changes while the screen is off or waking, so apps never shift under your thumb.

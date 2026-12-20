@@ -25,11 +25,11 @@ class Store(context: Context, private val scope: CoroutineScope) {
     private var pending: Job? = null
 
     private fun load(): LauncherData = try {
-        if (file.exists()) launcherDataFromJson(JSONObject(file.readText())) else LauncherData(modes = defaultModes())
+        if (file.exists()) launcherDataFromJson(JSONObject(file.readText())) else LauncherData(modes = withSignalsBlock(defaultModes()), signalsBlockAdded = true)
     } catch (e: Exception) {
         Log.w(TAG, "Couldn't read the saved layout; starting fresh", e)
         File(file.parentFile, "launcher.broken.json").let { runCatching { file.copyTo(it, overwrite = true) } }
-        LauncherData(modes = defaultModes())
+        LauncherData(modes = withSignalsBlock(defaultModes()), signalsBlockAdded = true)
     }
 
     fun update(transform: (LauncherData) -> LauncherData) {

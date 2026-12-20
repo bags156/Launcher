@@ -10,6 +10,11 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -101,6 +106,10 @@ class HomeEnv(
     val editing: Boolean,
     /** Do Not Disturb is on. */
     val dnd: Boolean = false,
+    /** What your apps share: car, readiness, mug. */
+    val signals: List<dev.bags156.launcher.data.Signal> = emptyList(),
+    /** Signals whose button was just tapped. */
+    val signalsPending: Set<String> = emptySet(),
 ) {
     val settings get() = data.settings
     fun label(app: AppEntry) = data.labelOf(app.key, app.label)
@@ -179,6 +188,7 @@ fun BlockView(block: Block, env: HomeEnv, ui: UiState, actions: Actions) {
         BlockType.MEDIA -> MediaBlock(env, ui)
         BlockType.CALENDAR -> CalendarBlock(env, actions)
         BlockType.FREQUENT -> FrequentBlock(block, env, ui, actions)
+        BlockType.SIGNALS -> SignalsBlock(env, actions)
     }
 }
 
@@ -567,5 +577,143 @@ private fun FrequentBlock(block: Block, env: HomeEnv, ui: UiState, actions: Acti
                 repeat(perRow - apps.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+    }
+}
+
+/** Warm red for a signal that needs you, readable on glass and on black. */
+private val SignalAlert = Color(0xFFFF8A7A)
+
+/**
+ * "Your apps": live values your own apps share (car, readiness, mug), each a small glass chip with
+ * a ring around the app's icon. Tap a chip to open the app; tap its button (like Lock) to act.
+ * Shows nothing until one of your apps shares a signal.
+ */
+@Composable
+private fun SignalsBlock(env: HomeEnv, actions: Actions) {
+    val context = LocalContext.current
+    if (env.signals.isEmpty()) {
+        if (env.editing) {
+            Card(glass = env.glass, modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LineIcon(Glyph.bolt, size = 20.dp, color = Ink.Muted)
+                    Column(Modifier.weight(1f)) {
+                        Text("Your apps", style = Type.body)
+                        Text(
+                            if (dev.bags156.launcher.system.anySignalAppInstalled(context.packageManager))
+                                "Your car, readiness and mug show here once those apps update"
+                            else "Shows your car, readiness and mug from Hyundai Lock, Oura Ring and Ember Mug",
+                            style = Type.tiny,
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .semantics { contentDescription = "Your apps" },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        env.signals.forEach { signal -> SignalChip(signal, env, actions) }
+    }
+}
+
+@Composable
+private fun SignalChip(signal: dev.bags156.launcher.data.Signal, env: HomeEnv, actions: Actions) {
+    val accent = LocalAccent.current
+    val app = remember(env.apps, signal.pkg) {
+        env.apps.values.firstOrNull { it.pkg == signal.pkg && it.profile == dev.bags156.launcher.data.Profile.PERSONAL }
+            ?: env.apps.values.firstOrNull { it.pkg == signal.pkg }
+    }
+    val attention = signal.state == dev.bags156.launcher.data.SignalState.ATTENTION
+    val pending = signal.key in env.signalsPending
+    val busy = pending || signal.state == dev.bags156.launcher.data.SignalState.BUSY
+    val tint = when {
+        attention -> SignalAlert
+        signal.state == dev.bags156.launcher.data.SignalState.IDLE -> Ink.Faint
+        else -> accent
+    }
+    val open: () -> Unit = { if (app != null && !env.editing) actions.launch(app) }
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(22.dp))
+            .then(if (env.glass) Modifier.glass(RoundedCornerShape(22.dp), weight = 1.2f) else Modifier.background(Ink.Raised))
+            .semantics { contentDescription = "${signal.title}, ${signal.value}" }
+            .tap(label = signal.title, onClick = open)
+            .padding(start = 8.dp, end = if (signal.action != null) 8.dp else 14.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        SignalRing(signal.progress, tint, busy, attention) {
+            if (app != null) AppIcon(app, env.label(app), 20.dp, env.settings.iconStyle, showLabel = false) { _ -> open() }
+            else Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
+        }
+        Column {
+            Text(signal.title, style = Type.tiny.copy(color = if (env.glass) Ink.Text2 else Ink.Muted), maxLines = 1)
+            Text(
+                signal.value,
+                style = Type.body.copy(color = if (attention) SignalAlert else Ink.Text, fontWeight = FontWeight.Medium),
+                maxLines = 1,
+            )
+            signal.detail?.let {
+                Text(it, style = Type.tiny.copy(color = if (env.glass) Ink.Text2 else Ink.Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        val action = signal.action
+        if (action != null) {
+            Box(
+                Modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(if (pending) Ink.Line2 else if (attention) SignalAlert else accent)
+                    .semantics { contentDescription = "$action ${signal.title}" }
+                    .then(
+                        if (pending || env.editing) Modifier
+                        else Modifier.tap(label = action) {
+                            actions.app.signals.act(signal) { ok, message ->
+                                if (!ok || message != null) actions.ui.toast(message ?: "$action didn't go through")
+                            }
+                        }
+                    )
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(if (pending) "…" else action, style = Type.small.copy(color = Ink.Black, fontWeight = FontWeight.SemiBold))
+            }
+        }
+    }
+}
+
+/** A thin ring around the icon: filled to [progress], spinning while busy, a soft halo when it needs you. */
+@Composable
+private fun SignalRing(progress: Float?, tint: Color, busy: Boolean, attention: Boolean, content: @Composable () -> Unit) {
+    val spin = if (busy) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "signal-busy")
+        t.animateFloat(
+            0f, 360f,
+            androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1_100, easing = androidx.compose.animation.core.LinearEasing)),
+            label = "signal-spin",
+        ).value
+    } else 0f
+    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val stroke = 2.5.dp.toPx()
+            val inset = stroke / 2
+            val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+            if (attention) drawCircle(tint.copy(alpha = 0.16f))
+            drawArc(Color.White.copy(alpha = 0.12f), 0f, 360f, false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+            when {
+                busy -> drawArc(tint, spin - 90f, 90f, false, topLeft, arcSize,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                progress != null -> drawArc(tint, -90f, 360f * progress, false, topLeft, arcSize,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                attention -> drawArc(tint, 0f, 360f, false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+            }
+        }
+        content()
     }
 }
