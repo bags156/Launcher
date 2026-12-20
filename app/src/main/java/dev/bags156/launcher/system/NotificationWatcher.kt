@@ -9,6 +9,7 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
@@ -22,6 +23,8 @@ data class MediaInfo(
     val artist: String,
     val playing: Boolean,
     val art: Bitmap?,
+    /** When it was paused, in [android.os.SystemClock.elapsedRealtime]; 0 while playing. */
+    val pausedAt: Long = 0L,
 )
 
 /**
@@ -68,6 +71,10 @@ object Media {
     val now: StateFlow<MediaInfo?> = _now.asStateFlow()
     private var controller: MediaController? = null
     private var started = false
+    // What was last published, to tell when playback paused (or a paused track changed).
+    private var lastPlaying: Boolean? = null
+    private var lastTitle: String? = null
+    private var pausedAt = 0L
     private val main = Handler(Looper.getMainLooper())
 
     private val callback = object : MediaController.Callback() {
@@ -108,16 +115,31 @@ object Media {
         val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
         if (c == null || title.isBlank()) {
             _now.value = null
+            lastPlaying = null
+            lastTitle = null
             return
         }
+        val playing = c.playbackState?.state == PlaybackState.STATE_PLAYING
+        pausedAt = when {
+            playing -> 0L
+            // Seen playing, or a new track while paused: paused now.
+            lastPlaying == true || (lastTitle != null && lastTitle != title) -> SystemClock.elapsedRealtime()
+            // Already paused when the launcher started: the player's own last update says when
+            // (as good as it gets after a restart), and with nothing to go on, long ago.
+            pausedAt == 0L -> c.playbackState?.lastPositionUpdateTime?.takeIf { it > 0 } ?: 1L
+            else -> pausedAt
+        }
+        lastPlaying = playing
+        lastTitle = title
         val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
         _now.value = MediaInfo(
             pkg = c.packageName,
             title = title,
             artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
                 ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty(),
-            playing = c.playbackState?.state == PlaybackState.STATE_PLAYING,
+            playing = playing,
             art = art,
+            pausedAt = pausedAt,
         )
     }
 
