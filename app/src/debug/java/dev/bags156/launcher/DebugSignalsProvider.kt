@@ -24,21 +24,27 @@ class DebugSignalsProvider : ContentProvider() {
         val c = MatrixCursor(arrayOf("id", "title", "value", "detail", "state", "progress", "action", "updated"))
         if (!on) return c
         val now = System.currentTimeMillis()
+        // Oura's four numbers, then the car, then the mug: the real apps' order.
+        c.addRow(arrayOf<Any?>("readiness", "Readiness", "84", "Optimal", "ok", 0.84, null, now))
+        c.addRow(arrayOf<Any?>("sleep", "Sleep", "88", "7h 41m", "ok", 0.88, null, now))
+        c.addRow(arrayOf<Any?>("activity", "Activity", "72", "312 cal", "ok", 0.72, null, now))
+        c.addRow(arrayOf<Any?>("steps", "Steps", "6,240", "Goal 8,000", "ok", 0.78, null, now))
         when (car) {
             "unlocked" -> c.addRow(arrayOf<Any?>("car", "Car", "Unlocked", "Auto-lock in 2 min", "attention", null, "Lock", now))
             "locking" -> c.addRow(arrayOf<Any?>("car", "Car", "Locking…", null, "busy", null, null, now))
-            else -> c.addRow(arrayOf<Any?>("car", "Car", "Locked", "Engine off", "ok", null, null, now))
+            else -> c.addRow(arrayOf<Any?>("car", "Car", "Locked", "Updated just now", "ok", null, null, now))
         }
-        c.addRow(arrayOf<Any?>("readiness", "Readiness", "84", "Optimal", "ok", 0.84, null, now))
-        c.addRow(arrayOf<Any?>("mug", "Mug", "131°F", "Heating to 135°F", "busy", 0.82, null, now))
+        if (mug) c.addRow(arrayOf<Any?>("mug", "Mug", "131°F", "Heating to 135°F", "busy", 0.82, null, now))
         return c
     }
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         when (method) {
             "demo" -> {
-                on = arg == "on"
-                car = "unlocked"
+                // "on": everything; "five": no mug; "off": nothing.
+                on = arg == "on" || arg == "five"
+                mug = arg != "five"
+                if (arg != "five") car = "unlocked"
             }
             "action" -> {
                 if (arg != "car" || car != "unlocked") return Bundle().apply { putBoolean("ok", false); putString("message", "Nothing to do") }
@@ -61,5 +67,6 @@ class DebugSignalsProvider : ContentProvider() {
     private companion object {
         @Volatile var on = false
         @Volatile var car = "unlocked"
+        @Volatile var mug = true
     }
 }

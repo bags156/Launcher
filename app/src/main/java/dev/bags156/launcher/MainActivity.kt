@@ -301,10 +301,12 @@ object Demo {
     fun apply(activity: MainActivity, app: LauncherApp, ui: UiState, intent: Intent) {
         if (intent.hasExtra("signals")) {
             // Debug builds: the stand-in app's car, readiness and mug, with a "Your apps" block under the clock.
-            val on = intent.getStringExtra("signals") == "on"
+            // "on", "five" (without the mug) or "off".
+            val which = intent.getStringExtra("signals").orEmpty()
+            val on = which == "on" || which == "five"
             runCatching {
                 activity.contentResolver.call(
-                    android.net.Uri.parse("content://${activity.packageName}.debugsignals/signals"), "demo", if (on) "on" else "off", null,
+                    android.net.Uri.parse("content://${activity.packageName}.debugsignals/signals"), "demo", if (on) which else "off", null,
                 )
             }
             if (on) app.store.update { d -> d.copy(modes = dev.bags156.launcher.data.withSignalsBlock(d.modes)) }

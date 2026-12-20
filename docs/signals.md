@@ -1,7 +1,9 @@
 # Signals: your apps on the home screen
 
-The "Your apps" block shows live values that your own apps share: the car's lock state from
-Hyundai Lock, today's readiness from Oura Ring, the mug's temperature from Ember Mug. Each app
+The "Your apps" block shows live values that your own apps share, as tiles under the clock: today's
+readiness, sleep, activity and steps from Oura Ring, the car's lock state from Hyundai Lock, the
+mug's temperature from Ember Mug. Each row is one tile (its value large, the title and detail under
+it), in the apps' order and then each app's own row order. Each app
 keeps its data; the launcher only reads a few values while Home is visible and never sends them
 anywhere (it has no internet permission).
 
@@ -21,7 +23,7 @@ Each app exposes a read-only content provider.
 | `value` | text | The value, like `Locked` or `84` (24 at most) |
 | `detail` | text, optional | One short line, like `Auto-lock in 2 min` (40 at most) |
 | `state` | text | `ok`, `attention` (shown first, in warm red), `busy` (spinning ring) or `idle` |
-| `progress` | real, optional | 0 to 1 for the ring around the icon |
+| `progress` | real, optional | 0 to 1, how full (kept for later; tiles don't draw it yet) |
 | `action` | text, optional | A button label, like `Lock` |
 | `updated` | integer | When the value was last true, in epoch milliseconds |
 
