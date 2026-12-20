@@ -43,7 +43,7 @@ class SignalsTest {
         assertNull(minimal.detail)
     }
 
-    @Test fun tilesKeepTheirPlace() {
+    @Test fun valuesKeepTheirPlace() {
         val mug = Signal(ember, "mug", "Mug", "135°F", state = SignalState.BUSY)
         val readiness = Signal(oura, "readiness", "Readiness", "84", state = SignalState.OK)
         val steps = Signal(oura, "steps", "Steps", "6,240", state = SignalState.OK)
@@ -54,17 +54,22 @@ class SignalsTest {
         assertEquals(listOf("readiness", "steps", "car", "mug"), Signals.ordered(listOf(unlocked, mug, readiness, steps), Signals.SOURCES).map { it.id })
     }
 
-    @Test fun tilesFillBalancedRowsOfUpToFour() {
-        assertEquals(emptyList<Pair<Int, Int>>(), Signals.tileRows(0))
-        assertEquals(listOf(1 to 3), Signals.tileRows(1))
-        assertEquals(listOf(2 to 3), Signals.tileRows(2))
-        assertEquals(listOf(3 to 3), Signals.tileRows(3))
-        assertEquals(listOf(4 to 4), Signals.tileRows(4))
-        assertEquals(listOf(3 to 3, 2 to 2), Signals.tileRows(5))
-        assertEquals(listOf(3 to 3, 3 to 3), Signals.tileRows(6))
-        assertEquals(listOf(4 to 4, 3 to 3), Signals.tileRows(7))
-        assertEquals(listOf(3 to 3, 3 to 3, 3 to 3), Signals.tileRows(9))
-        (1..12).forEach { n -> assertEquals(n, Signals.tileRows(n).sumOf { it.first }) }
+    @Test fun theStripIsOneLineUpToSix() {
+        assertEquals(emptyList<Int>(), Signals.stripLines(0))
+        assertEquals(listOf(1), Signals.stripLines(1))
+        assertEquals(listOf(5), Signals.stripLines(5))
+        assertEquals(listOf(6), Signals.stripLines(6))
+        assertEquals(listOf(4, 3), Signals.stripLines(7))
+        assertEquals(listOf(4, 4), Signals.stripLines(8))
+        (1..12).forEach { n -> assertEquals(n, Signals.stripLines(n).sum()) }
+    }
+
+    @Test fun captionIsOptionalAndShort() {
+        val row = mapOf<String, Any?>("id" to "car", "title" to "Car", "value" to "Locked", "caption" to "  4h ago  ")
+        assertEquals("4h ago", Signals.fromRow(car) { row[it] }!!.caption)
+        assertEquals(null, Signals.fromRow(car) { (row - "caption")[it] }!!.caption)
+        val long = row + ("caption" to "a caption far too long")
+        assertEquals(14, Signals.fromRow(car) { long[it] }!!.caption!!.length)
     }
 
     @Test fun theBlockGoesUnderTheClockOnceAndThenStaysWhereYouPutIt() {

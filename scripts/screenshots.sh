@@ -701,7 +701,7 @@ tap_text "Study" exact || exit 1
 tap_text "When I pick it" exact || exit 1
 adb shell input keyevent KEYCODE_HOME
 
-# Your apps: the stand-in app shares Oura's four numbers, a car and a mug, as tiles; Lock turns the car from unlocked to locked.
+# Your apps: the stand-in app shares Oura's four numbers, a car and a mug, in one strip; Lock turns the car from unlocked to locked.
 # The sample home first: it resets the blocks, and "signals on" then adds Your apps under the clock.
 demo --es screen home
 demo --es signals on
@@ -713,11 +713,11 @@ tap_text "Lock Car" exact || exit 1
 sleep 3
 if ! has_desc "Car, Locked"; then shoot signals-lock-failed 0; echo "Expected the car to show Locked after Lock"; exit 1; fi
 shoot 27j-your-apps-locked 0
-# Five tiles: a row of three, then two.
+# Five values in the strip, without the mug.
 demo --es signals five
 sleep 2
-has_desc "Car, Locked" || { shoot signals-five-failed 0; echo "Expected five tiles with the car"; exit 1; }
-if grep -q 'content-desc="Mug, ' ui.xml; then echo "Expected no mug in the five tiles"; exit 1; fi
+has_desc "Car, Locked" || { shoot signals-five-failed 0; echo "Expected five values with the car"; exit 1; }
+if grep -q 'content-desc="Mug, ' ui.xml; then echo "Expected no mug in the five values"; exit 1; fi
 shoot 27k-your-apps-five 0
 demo --es signals off
 
