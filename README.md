@@ -27,9 +27,10 @@ Android 10 and newer.
 - **A pause before distracting apps.** Mark apps distracting and turn the pause on in modes such as
   Quiet or Workday: opening one shows a breathing circle first, with Open after a few seconds.
 - **What you missed.** When Do Not Disturb ends, a card on home sums up what came in, by app.
-- **Your apps.** A block under the clock with live status from your own apps: the car's locks from
-  Hyundai Lock (with a one-tap Lock), today's readiness from Oura Ring, and the mug's temperature
-  from Ember Mug. Each app shares a few values on the phone only; see [docs/signals.md](docs/signals.md).
+- **Your apps.** Rings to the right of the clock with live status from your own apps: the car's
+  locks from Hyundai Lock (with a one-tap Lock), today's readiness from Oura Ring, and the mug's
+  temperature from Ember Mug. The block's settings can show them as cards with more detail
+  instead. Each app shares a few values on the phone only; see [docs/signals.md](docs/signals.md).
 - **Drive.** Enable it in Modes for a black home screen with a thin clock and four configurable
   shortcuts. Android Auto can turn it on, and the selected car's Bluetooth still works. Use phone
   restores your usual launcher until you lock. Skip this trip waits for the next connection.

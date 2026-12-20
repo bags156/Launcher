@@ -702,7 +702,7 @@ tap_text "When I pick it" exact || exit 1
 adb shell input keyevent KEYCODE_HOME
 
 # Your apps: the stand-in app shares a car, readiness and mug; Lock turns the car from unlocked to locked.
-# The sample home first: it resets the blocks, and "signals on" then adds Your apps under the clock.
+# The sample home first: it resets the blocks, and "signals on" then adds Your apps, as rings beside the clock.
 demo --es screen home
 demo --es signals on
 sleep 2

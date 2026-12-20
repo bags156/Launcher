@@ -110,6 +110,8 @@ class HomeEnv(
     val signals: List<dev.bags156.launcher.data.Signal> = emptyList(),
     /** Signals whose button was just tapped. */
     val signalsPending: Set<String> = emptySet(),
+    /** Your apps sit beside the clock in this mode, as rings. */
+    val signalsBesideClock: Boolean = false,
 ) {
     val settings get() = data.settings
     fun label(app: AppEntry) = data.labelOf(app.key, app.label)
@@ -188,7 +190,7 @@ fun BlockView(block: Block, env: HomeEnv, ui: UiState, actions: Actions) {
         BlockType.MEDIA -> MediaBlock(env, ui)
         BlockType.CALENDAR -> CalendarBlock(env, actions)
         BlockType.FREQUENT -> FrequentBlock(block, env, ui, actions)
-        BlockType.SIGNALS -> SignalsBlock(env, actions)
+        BlockType.SIGNALS -> if (env.signalsBesideClock && block.besideClock) SignalsBesideNote(env) else SignalsBlock(env, actions)
     }
 }
 
@@ -199,28 +201,103 @@ private fun ClockBlock(block: Block, env: HomeEnv, ui: UiState, actions: Actions
     fun Modifier.gesture(g: Gesture, label: String) =
         if (env.editing || env.settings.gestures[g]?.kind in setOf(null, ActionKind.NONE)) this
         else this.tap(label = label) { actions.gesture(g, env.data) }
-    Column(Modifier.fillMaxWidth().padding(start = 6.dp, top = 4.dp, bottom = 6.dp)) {
-        if (block.showGreeting) {
-            Text(greeting(env.now, env.settings.name), style = Type.body.copy(color = if (env.glass) Ink.Text2 else Ink.Muted))
-            Spacer(Modifier.height(2.dp))
-        }
+    val glassStyle = env.settings.clockStyle == ClockStyle.GLASS
+    val greetingLine: (@Composable () -> Unit)? = if (!block.showGreeting) null else {
+        { Text(greeting(env.now, env.settings.name), style = Type.body.copy(color = if (env.glass) Ink.Text2 else Ink.Muted)) }
+    }
+    val face: @Composable () -> Unit = {
         Box(Modifier.gesture(Gesture.CLOCK_TAP, "Open alarms")) { ClockFace(env.settings.clockStyle, env.now) }
-        if (env.settings.clockStyle == ClockStyle.GLASS) {
-            // The glass clock gets the date written out under it, in the same voice.
-            Spacer(Modifier.height(10.dp))
-            Column(Modifier.gesture(Gesture.DATE_TAP, "Open calendar")) {
-                Text(longDate(env.now), style = Type.dateline.onPhoto(env.glass), modifier = Modifier.padding(start = 2.dp))
-                if (block.showSmartLine) {
-                    Spacer(Modifier.height(4.dp))
-                    SmartLine(env.now, env.smart, if (env.glass) Ink.Text2 else Ink.Muted, showDate = false)
+    }
+    val below: (@Composable () -> Unit)? = when {
+        // The glass clock gets the date written out under it, in the same voice.
+        glassStyle -> {
+            {
+                Column(Modifier.gesture(Gesture.DATE_TAP, "Open calendar")) {
+                    Text(longDate(env.now), style = Type.dateline.onPhoto(env.glass), modifier = Modifier.padding(start = 2.dp))
+                    if (block.showSmartLine) {
+                        Spacer(Modifier.height(4.dp))
+                        SmartLine(env.now, env.smart, if (env.glass) Ink.Text2 else Ink.Muted, showDate = false)
+                    }
                 }
             }
-        } else if (block.showSmartLine) {
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.gesture(Gesture.DATE_TAP, "Open calendar")) { SmartLine(env.now, env.smart, if (env.glass) Ink.Text2 else Ink.Muted) }
+        }
+        block.showSmartLine -> {
+            { Box(Modifier.gesture(Gesture.DATE_TAP, "Open calendar")) { SmartLine(env.now, env.smart, if (env.glass) Ink.Text2 else Ink.Muted) } }
+        }
+        else -> null
+    }
+    val rings: (@Composable () -> Unit)? =
+        if (env.signalsBesideClock && env.signals.isNotEmpty()) ({ SignalRings(env, actions) }) else null
+    ClockLayout(
+        greetingLine, face, below, rings,
+        belowGap = if (glassStyle) 10.dp else 8.dp,
+        modifier = Modifier.fillMaxWidth().padding(start = 6.dp, top = 4.dp, bottom = 6.dp),
+    )
+}
+
+/**
+ * The clock block's parts, top to bottom: greeting, time, date line. Your apps' rings, when they sit
+ * here, take the space to the right of the time: a column held to the right edge, centred on the
+ * digits, so it doesn't shift as the minutes change width. When the time leaves no room (a long
+ * clock in words), the rings go in a row under everything instead.
+ */
+@Composable
+private fun ClockLayout(
+    greeting: (@Composable () -> Unit)?,
+    face: @Composable () -> Unit,
+    below: (@Composable () -> Unit)?,
+    rings: (@Composable () -> Unit)?,
+    belowGap: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val none: @Composable () -> Unit = {}
+    Layout(
+        contents = listOf(greeting ?: none, face, below ?: none, rings ?: none),
+        modifier = modifier,
+    ) { (greetingM, faceM, belowM, ringsM), constraints ->
+        val width = constraints.maxWidth
+        val loose = Constraints(maxWidth = width)
+        val gap = 16.dp.roundToPx()
+        val top = greetingM.firstOrNull()?.measure(loose)
+        val faceY = if (top != null) top.height + 2.dp.roundToPx() else 0
+        val clock = faceM.first().measure(loose)
+        val belowY = faceY + clock.height + if (belowM.isEmpty()) 0 else belowGap.roundToPx()
+
+        val ringsColumn = RingsColumn.roundToPx()
+        val room = width - clock.width - gap
+        val besideTime = ringsM.isNotEmpty() && room >= RingsMin.roundToPx()
+        val ringsPlaceable = ringsM.firstOrNull()?.measure(
+            if (besideTime) Constraints(maxWidth = minOf(room, ringsColumn))
+            else Constraints(minWidth = width, maxWidth = width), // a row under the clock
+        )
+        var ringsX = 0
+        var ringsY = 0
+        var bottomLimit = width
+        if (ringsPlaceable != null && besideTime) {
+            ringsX = width - ringsPlaceable.width
+            // Centred on the digits, never above the block, and below the greeting if it reaches over.
+            ringsY = (faceY + clock.height / 2 - ringsPlaceable.height / 2).coerceAtLeast(0)
+            if (top != null && ringsY < faceY && top.width > ringsX - gap) ringsY = faceY
+            // The date line wraps short of the rings if they reach down beside it.
+            if (ringsY + ringsPlaceable.height > belowY) bottomLimit = ringsX - gap
+        }
+        val bottom = belowM.firstOrNull()?.measure(Constraints(maxWidth = bottomLimit.coerceAtLeast(0)))
+        val leftHeight = belowY + (bottom?.height ?: 0)
+        if (ringsPlaceable != null && !besideTime) ringsY = leftHeight + 14.dp.roundToPx()
+        val height = maxOf(leftHeight, if (ringsPlaceable != null) ringsY + ringsPlaceable.height else 0)
+            .coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) {
+            top?.place(0, 0)
+            clock.place(0, faceY)
+            bottom?.place(0, belowY)
+            ringsPlaceable?.place(ringsX, ringsY)
         }
     }
 }
+
+/** How wide the column of rings beside the clock is, at most and at least. */
+private val RingsColumn = 80.dp
+private val RingsMin = 64.dp
 
 private fun visibleApps(block: Block, env: HomeEnv): List<AppEntry> =
     block.apps.mapNotNull { env.apps[it] }.filter { it.key !in env.data.hidden || env.editing }
@@ -687,9 +764,148 @@ private fun SignalChip(signal: dev.bags156.launcher.data.Signal, env: HomeEnv, a
     }
 }
 
+/** While arranging: the Your apps block stands in for the rings it puts beside the clock. */
+@Composable
+private fun SignalsBesideNote(env: HomeEnv) {
+    val context = LocalContext.current
+    Card(glass = env.glass, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LineIcon(Glyph.bolt, size = 20.dp, color = Ink.Muted)
+            Column(Modifier.weight(1f)) {
+                Text("Your apps", style = Type.body)
+                Text(
+                    when {
+                        env.signals.isNotEmpty() -> "Beside the clock. Its settings can show them as cards here instead."
+                        dev.bags156.launcher.system.anySignalAppInstalled(context.packageManager) ->
+                            "Your car, readiness and mug show beside the clock once those apps update"
+                        else -> "Shows your car, readiness and mug beside the clock, from Hyundai Lock, Oura Ring and Ember Mug"
+                    },
+                    style = Type.tiny,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Your apps beside the clock: one ring per app in a column, or a row when the clock hands down a
+ * minimum width (no room beside the time). Each ring is centred in the column, so they line up.
+ */
+@Composable
+private fun SignalRings(env: HomeEnv, actions: Actions) {
+    Layout(
+        content = { env.signals.forEach { androidx.compose.runtime.key(it.key) { SignalDial(it, env, actions) } } },
+        modifier = Modifier.semantics { contentDescription = "Your apps" },
+    ) { measurables, constraints ->
+        val inRow = constraints.minWidth > 0
+        val width = constraints.maxWidth
+        val placeables = measurables.map { it.measure(Constraints(maxWidth = width)) }
+        val positions = ArrayList<IntOffset>(placeables.size)
+        var height = 0
+        if (inRow) {
+            val gapX = 18.dp.roundToPx()
+            val gapY = 12.dp.roundToPx()
+            var x = 0
+            var y = 0
+            var rowHeight = 0
+            placeables.forEach { p ->
+                if (x > 0 && x + p.width > width) { x = 0; y += rowHeight + gapY; rowHeight = 0 }
+                positions += IntOffset(x, y)
+                x += p.width + gapX
+                rowHeight = maxOf(rowHeight, p.height)
+            }
+            height = y + rowHeight
+        } else {
+            val gap = 12.dp.roundToPx()
+            placeables.forEachIndexed { i, p ->
+                if (i > 0) height += gap
+                positions += IntOffset((width - p.width) / 2, height)
+                height += p.height
+            }
+        }
+        layout(width, height) { placeables.forEachIndexed { i, p -> p.place(positions[i]) } }
+    }
+}
+
+/** One app beside the clock: its icon in a frosted disc ringed by its progress, the value under it, and its button (like Lock) when it has one. */
+@Composable
+private fun SignalDial(signal: dev.bags156.launcher.data.Signal, env: HomeEnv, actions: Actions) {
+    val accent = LocalAccent.current
+    val app = remember(env.apps, signal.pkg) {
+        env.apps.values.firstOrNull { it.pkg == signal.pkg && it.profile == dev.bags156.launcher.data.Profile.PERSONAL }
+            ?: env.apps.values.firstOrNull { it.pkg == signal.pkg }
+    }
+    val attention = signal.state == dev.bags156.launcher.data.SignalState.ATTENTION
+    val pending = signal.key in env.signalsPending
+    val busy = pending || signal.state == dev.bags156.launcher.data.SignalState.BUSY
+    val tint = when {
+        attention -> SignalAlert
+        signal.state == dev.bags156.launcher.data.SignalState.IDLE -> Ink.Faint
+        else -> accent
+    }
+    val open: () -> Unit = { if (app != null && !env.editing) actions.launch(app) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .semantics { contentDescription = "${signal.title}, ${signal.value}" }
+                .tap(label = signal.title, onClick = open)
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            SignalRing(
+                signal.progress, tint, busy, attention, diameter = 46.dp,
+                modifier = Modifier.clip(CircleShape)
+                    .then(if (env.glass) Modifier.glass(CircleShape, weight = 1.2f) else Modifier.background(Ink.Raised)),
+            ) {
+                if (app != null) AppIcon(app, env.label(app), 24.dp, env.settings.iconStyle, showLabel = false) { _ -> open() }
+                else Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
+            }
+            Spacer(Modifier.height(5.dp))
+            Text(
+                signal.value,
+                style = Type.small.copy(color = if (attention) SignalAlert else Ink.Text, fontWeight = FontWeight.Medium).onPhoto(env.glass),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val action = signal.action
+        if (action != null) {
+            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier
+                    .height(26.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(if (pending) Ink.Line2 else if (attention) SignalAlert else accent)
+                    .semantics { contentDescription = "$action ${signal.title}" }
+                    .then(
+                        if (pending || env.editing) Modifier
+                        else Modifier.tap(label = action) {
+                            actions.app.signals.act(signal) { ok, message ->
+                                if (!ok || message != null) actions.ui.toast(message ?: "$action didn't go through")
+                            }
+                        }
+                    )
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(if (pending) "…" else action, style = Type.tiny.copy(color = Ink.Black, fontWeight = FontWeight.SemiBold))
+            }
+        }
+    }
+}
+
 /** A thin ring around the icon: filled to [progress], spinning while busy, a soft halo when it needs you. */
 @Composable
-private fun SignalRing(progress: Float?, tint: Color, busy: Boolean, attention: Boolean, content: @Composable () -> Unit) {
+private fun SignalRing(
+    progress: Float?,
+    tint: Color,
+    busy: Boolean,
+    attention: Boolean,
+    diameter: Dp = 36.dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     val spin = if (busy) {
         val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "signal-busy")
         t.animateFloat(
@@ -698,9 +914,9 @@ private fun SignalRing(progress: Float?, tint: Color, busy: Boolean, attention: 
             label = "signal-spin",
         ).value
     } else 0f
-    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(diameter).then(modifier), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val stroke = 2.5.dp.toPx()
+            val stroke = (diameter * 0.07f).toPx()
             val inset = stroke / 2
             val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
             val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
