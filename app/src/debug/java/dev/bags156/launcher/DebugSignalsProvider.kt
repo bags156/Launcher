@@ -34,6 +34,7 @@ class DebugSignalsProvider : ContentProvider() {
             "locking" -> c.addRow(arrayOf<Any?>("car", "Car", "Locking…", null, "busy", null, null, now, null))
             else -> c.addRow(arrayOf<Any?>("car", "Car", "Locked", "Updated 12 min ago", "ok", null, null, now, "12m ago"))
         }
+        if (!mug) c.addRow(arrayOf<Any?>("weather", "Weather", "43°", "Rogers, Arkansas", "ok", null, null, now, "Rogers"))
         if (mug) c.addRow(arrayOf<Any?>("mug", "Mug", "131°F", "Heating to 135°F", "busy", 0.82, null, now, null))
         return c
     }
@@ -41,7 +42,7 @@ class DebugSignalsProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         when (method) {
             "demo" -> {
-                // "on": everything; "five": no mug; "off": nothing.
+                // "on": everything with the mug; "five": like the phone, the car and weather instead of the mug; "off": nothing.
                 on = arg == "on" || arg == "five"
                 mug = arg != "five"
                 if (arg != "five") car = "unlocked"

@@ -713,11 +713,12 @@ tap_text "Lock Car" exact || exit 1
 sleep 3
 if ! has_desc "Car, Locked"; then shoot signals-lock-failed 0; echo "Expected the car to show Locked after Lock"; exit 1; fi
 shoot 27j-your-apps-locked 0
-# Five values in the strip, without the mug.
+# The strip as on the phone: Oura's four, the car and the weather, no mug.
 demo --es signals five
 sleep 2
 has_desc "Car, Locked" || { shoot signals-five-failed 0; echo "Expected five values with the car"; exit 1; }
 if grep -q 'content-desc="Mug, ' ui.xml; then echo "Expected no mug in the five values"; exit 1; fi
+has_desc "Weather, 43°" || { echo "Expected the weather in the strip"; exit 1; }
 shoot 27k-your-apps-five 0
 demo --es signals off
 
