@@ -46,16 +46,34 @@ object Signals {
     const val METHOD_ACTION = "action"
 
     /** Your apps that share signals, in the order the strip shows them. */
+    /** In tile order: Oura's numbers first, then the car, then the mug. */
     val SOURCES = listOf(
-        SignalSource("io.github.bags156.hyundailock", "io.github.bags156.hyundailock.signals", "Hyundai Lock"),
         SignalSource("io.github.bags156.oura", "io.github.bags156.oura.signals", "Oura Ring"),
+        SignalSource("io.github.bags156.hyundailock", "io.github.bags156.hyundailock.signals", "Hyundai Lock"),
         SignalSource("io.github.bags156.embermug", "io.github.bags156.embermug.signals", "Ember Mug"),
     )
 
-    /** What needs you comes first; otherwise the order of [sources], so the strip stays put. */
+    /**
+     * The order of [sources], and each app's own order within it, so tiles never trade places. A
+     * tile that needs you says so in red where it is.
+     */
     fun ordered(signals: List<Signal>, sources: List<SignalSource>): List<Signal> {
         fun place(s: Signal) = sources.indexOfFirst { it.pkg == s.pkg }.let { if (it < 0) Int.MAX_VALUE else it }
-        return signals.sortedWith(compareBy<Signal>({ if (it.state == SignalState.ATTENTION) 0 else 1 }, { place(it) }))
+        return signals.sortedBy { place(it) }
+    }
+
+    /**
+     * How [n] tiles fill rows: (tiles in the row, its columns). Up to four to a row and balanced, so
+     * no row is left with one straggler (five is three and two); one or two tiles stay a third wide
+     * instead of stretching across.
+     */
+    fun tileRows(n: Int): List<Pair<Int, Int>> {
+        if (n <= 0) return emptyList()
+        if (n <= 2) return listOf(n to 3)
+        val rows = (n + 3) / 4
+        val base = n / rows
+        val extra = n % rows
+        return List(rows) { i -> (base + if (i < extra) 1 else 0).let { it to it } }
     }
 
     /**

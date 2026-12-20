@@ -34,8 +34,6 @@ data class Block(
     val heightDp: Int = 180,
     val showGreeting: Boolean = true,
     val showSmartLine: Boolean = true,
-    /** Your apps: small rings beside the clock (when the mode has one) instead of a row of cards. */
-    val besideClock: Boolean = true,
 )
 
 data class Background(
@@ -282,7 +280,6 @@ fun Block.toJson(): JSONObject = JSONObject()
     .put("apps", apps.toJsonArray()).put("display", display.name).put("text", text)
     .put("widgetId", widgetId).put("heightDp", heightDp)
     .put("showGreeting", showGreeting).put("showSmartLine", showSmartLine)
-    .put("besideClock", besideClock)
 
 fun blockFromJson(o: JSONObject): Block = Block(
     id = o.optString("id").ifBlank { newId() },
@@ -296,7 +293,6 @@ fun blockFromJson(o: JSONObject): Block = Block(
     heightDp = o.optInt("heightDp", 180).coerceIn(60, 600),
     showGreeting = o.optBoolean("showGreeting", true),
     showSmartLine = o.optBoolean("showSmartLine", true),
-    besideClock = o.optBoolean("besideClock", true),
 )
 
 fun Background.toJson(): JSONObject = JSONObject()
@@ -530,14 +526,6 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
         signalsBlockAdded = o.optBoolean("signalsBlockAdded", false),
     ).let { if (it.signalsBlockAdded) it else it.copy(modes = withSignalsBlock(it.modes), signalsBlockAdded = true) }
 }
-
-/** The clock shows your apps' rings beside the time: there's a clock, and a Your apps block set to sit there. */
-fun Mode.signalsBesideClock(): Boolean =
-    blocks.any { it.type == BlockType.CLOCK } && blocks.any { it.type == BlockType.SIGNALS && it.besideClock }
-
-/** A Your apps block that lives beside the clock, so it takes no row of its own on the home screen. */
-fun Block.drawnBesideClock(mode: Mode): Boolean =
-    type == BlockType.SIGNALS && besideClock && mode.blocks.any { it.type == BlockType.CLOCK }
 
 /**
  * Puts a "Your apps" block right under the clock in each full home that has a clock and none yet.

@@ -7,15 +7,11 @@ import dev.bags156.launcher.data.Mode
 import dev.bags156.launcher.data.Signal
 import dev.bags156.launcher.data.SignalState
 import dev.bags156.launcher.data.Signals
-import dev.bags156.launcher.data.blockFromJson
-import dev.bags156.launcher.data.drawnBesideClock
-import dev.bags156.launcher.data.signalsBesideClock
 import dev.bags156.launcher.data.launcherDataFromJson
 import dev.bags156.launcher.data.toJson
 import dev.bags156.launcher.data.withSignalsBlock
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -47,13 +43,28 @@ class SignalsTest {
         assertNull(minimal.detail)
     }
 
-    @Test fun whatNeedsYouComesFirstThenTheUsualOrder() {
+    @Test fun tilesKeepTheirPlace() {
         val mug = Signal(ember, "mug", "Mug", "135°F", state = SignalState.BUSY)
         val readiness = Signal(oura, "readiness", "Readiness", "84", state = SignalState.OK)
+        val steps = Signal(oura, "steps", "Steps", "6,240", state = SignalState.OK)
         val locked = Signal(car, "car", "Car", "Locked", state = SignalState.OK)
-        assertEquals(listOf("car", "readiness", "mug"), Signals.ordered(listOf(mug, readiness, locked), Signals.SOURCES).map { it.id })
-        val alert = Signal(ember, "mug", "Mug", "Empty", state = SignalState.ATTENTION)
-        assertEquals(listOf("mug", "car", "readiness"), Signals.ordered(listOf(readiness, alert, locked), Signals.SOURCES).map { it.id })
+        assertEquals(listOf("readiness", "steps", "car", "mug"), Signals.ordered(listOf(mug, readiness, locked, steps), Signals.SOURCES).map { it.id })
+        // Something needing you doesn't jump ahead: it turns red where it is.
+        val unlocked = Signal(car, "car", "Car", "Unlocked", state = SignalState.ATTENTION)
+        assertEquals(listOf("readiness", "steps", "car", "mug"), Signals.ordered(listOf(unlocked, mug, readiness, steps), Signals.SOURCES).map { it.id })
+    }
+
+    @Test fun tilesFillBalancedRowsOfUpToFour() {
+        assertEquals(emptyList<Pair<Int, Int>>(), Signals.tileRows(0))
+        assertEquals(listOf(1 to 3), Signals.tileRows(1))
+        assertEquals(listOf(2 to 3), Signals.tileRows(2))
+        assertEquals(listOf(3 to 3), Signals.tileRows(3))
+        assertEquals(listOf(4 to 4), Signals.tileRows(4))
+        assertEquals(listOf(3 to 3, 2 to 2), Signals.tileRows(5))
+        assertEquals(listOf(3 to 3, 3 to 3), Signals.tileRows(6))
+        assertEquals(listOf(4 to 4, 3 to 3), Signals.tileRows(7))
+        assertEquals(listOf(3 to 3, 3 to 3, 3 to 3), Signals.tileRows(9))
+        (1..12).forEach { n -> assertEquals(n, Signals.tileRows(n).sumOf { it.first }) }
     }
 
     @Test fun theBlockGoesUnderTheClockOnceAndThenStaysWhereYouPutIt() {
@@ -76,28 +87,5 @@ class SignalsTest {
         val removed = loaded.copy(modes = loaded.modes.map { m -> m.copy(blocks = m.blocks.filterNot { it.type == BlockType.SIGNALS }) })
         val again = launcherDataFromJson(JSONObject(removed.toJson().toString()))
         assertTrue(again.modes[0].blocks.none { it.type == BlockType.SIGNALS })
-    }
-
-    @Test fun ringsSitBesideTheClockByDefaultAndOnlyWhenThereIsOne() {
-        // 0.6.0 files have no setting yet: their Your apps block moves beside the clock.
-        val saved = Block(id = "s", type = BlockType.SIGNALS).toJson().apply { remove("besideClock") }
-        assertTrue(blockFromJson(saved).besideClock)
-        val cards = Block(id = "s", type = BlockType.SIGNALS, besideClock = false)
-        assertFalse(blockFromJson(JSONObject(cards.toJson().toString())).besideClock)
-
-        val clock = Block(id = "c", type = BlockType.CLOCK)
-        val rings = Block(id = "s", type = BlockType.SIGNALS)
-        val withClock = Mode(id = "everyday", name = "Everyday", blocks = listOf(clock, rings))
-        assertTrue(withClock.signalsBesideClock())
-        assertTrue(rings.drawnBesideClock(withClock))
-        // No clock: the block shows as cards in its own spot.
-        val noClock = Mode(id = "bare", name = "Bare", blocks = listOf(rings))
-        assertFalse(noClock.signalsBesideClock())
-        assertFalse(rings.drawnBesideClock(noClock))
-        // Set to cards: nothing beside the clock.
-        val asCards = withClock.copy(blocks = listOf(clock, cards))
-        assertFalse(asCards.signalsBesideClock())
-        assertFalse(cards.drawnBesideClock(asCards))
-        assertFalse(clock.drawnBesideClock(withClock))
     }
 }
