@@ -306,7 +306,9 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StepButton(Glyph.minus, "Fewer favorite rows") { actions.store.updateSettings { it.copy(favoriteRows = (it.favoriteRows - 1).coerceAtLeast(1)) } }
                 Text("${s.favoriteRows}", style = Type.body)
-                StepButton(Glyph.plus, "More favorite rows") { actions.store.updateSettings { it.copy(favoriteRows = (it.favoriteRows + 1).coerceAtMost(6)) } }
+                StepButton(Glyph.plus, "More favorite rows") {
+                    actions.store.updateSettings { it.copy(favoriteRows = (it.favoriteRows + 1).coerceAtMost(LauncherData.MAX_FAVORITE_ROWS)) }
+                }
             }
         }
         SettingRow("Fill with apps you use often", "Empty spots show your most used apps that aren't on the home screen") {
