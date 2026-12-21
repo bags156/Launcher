@@ -123,7 +123,12 @@ PY
 
 # Exercise the rasterizer independently of the emulator's default icon mask.
 adb shell am start -W -n "$PKG/.IconRenderingCheckActivity" > /dev/null
-adb exec-out run-as "$PKG" cat files/icon-shape-checks.json > "$OUT/icon-shape-checks.txt"
+# The check writes its result just after it starts; wait for it rather than racing it.
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+  adb exec-out run-as "$PKG" cat files/icon-shape-checks.json > "$OUT/icon-shape-checks.txt" 2>/dev/null
+  python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$OUT/icon-shape-checks.txt" 2>/dev/null && break
+  sleep 1
+done
 python3 - "$OUT/icon-shape-checks.txt" <<'PY'
 import json, sys
 result = json.load(open(sys.argv[1]))
