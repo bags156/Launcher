@@ -76,12 +76,12 @@ class SignalsTest {
         assertEquals(listOf("readiness", "steps", "car", "mug"), Signals.ordered(listOf(unlocked, mug, readiness, steps), Signals.SOURCES).map { it.id })
     }
 
-    @Test fun theStripIsOneLineUpToSix() {
+    @Test fun theStripIsOneLineUpToSeven() {
         assertEquals(emptyList<Int>(), Signals.stripLines(0))
         assertEquals(listOf(1), Signals.stripLines(1))
         assertEquals(listOf(5), Signals.stripLines(5))
         assertEquals(listOf(6), Signals.stripLines(6))
-        assertEquals(listOf(4, 3), Signals.stripLines(7))
+        assertEquals(listOf(7), Signals.stripLines(7))
         assertEquals(listOf(4, 4), Signals.stripLines(8))
         (1..12).forEach { n -> assertEquals(n, Signals.stripLines(n).sum()) }
     }

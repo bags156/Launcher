@@ -69,10 +69,13 @@ object Signals {
         return signals.sortedBy { place(it) }
     }
 
-    /** How many of [n] values go in each line of the strip: one line up to six, then two, the first one fuller. */
+    /**
+     * How many of [n] values go in each line of the strip: one line up to seven (cells size to
+     * their text, so seven still fit), then two, the first one fuller.
+     */
     fun stripLines(n: Int): List<Int> = when {
         n <= 0 -> emptyList()
-        n <= 6 -> listOf(n)
+        n <= 7 -> listOf(n)
         else -> listOf((n + 1) / 2, n / 2)
     }
 
