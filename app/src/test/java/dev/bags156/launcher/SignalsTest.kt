@@ -43,6 +43,28 @@ class SignalsTest {
         assertNull(minimal.detail)
     }
 
+    @Test fun aRowCanOpenYourWeatherApp() {
+        val apps = listOf(
+            "com.android.chrome" to "Chrome",
+            "com.coloros.weather2" to "Weather",
+            "com.accuweather.android" to "AccuWeather",
+            "io.github.bags156.hyundailock" to "Hyundai Lock",
+        )
+        // the weather app whose widget is on your home screen wins
+        assertEquals("com.accuweather.android", Signals.opener("weather", apps, listOf("com.accuweather.android")))
+        // otherwise the one called Weather
+        assertEquals("com.coloros.weather2", Signals.opener("weather", apps))
+        // a package opens if installed; anything else falls back to the sharing app (null)
+        assertEquals("com.android.chrome", Signals.opener("com.android.chrome", apps))
+        assertNull(Signals.opener("com.missing.app", apps))
+        assertNull(Signals.opener("music", apps))
+        assertNull(Signals.opener(null, apps))
+        assertNull(Signals.opener("weather", apps.take(1)))
+        // read from the row
+        val row = mapOf("id" to "weather", "title" to "Weather", "value" to "45°", "opens" to "weather")
+        assertEquals("weather", Signals.fromRow("p", { row[it] })?.opens)
+    }
+
     @Test fun valuesKeepTheirPlace() {
         val mug = Signal(ember, "mug", "Mug", "135°F", state = SignalState.BUSY)
         val readiness = Signal(oura, "readiness", "Readiness", "84", state = SignalState.OK)
