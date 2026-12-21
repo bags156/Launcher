@@ -314,9 +314,9 @@ object Demo {
     fun apply(activity: MainActivity, app: LauncherApp, ui: UiState, intent: Intent) {
         if (intent.hasExtra("signals")) {
             // Debug builds: the stand-in app's car, readiness and mug, with a "Your apps" block under the clock.
-            // "on", "five" (without the mug) or "off".
+            // "on", "five" (without the mug), "seven" (everything, one line) or "off".
             val which = intent.getStringExtra("signals").orEmpty()
-            val on = which == "on" || which == "five"
+            val on = which == "on" || which == "five" || which == "seven"
             runCatching {
                 activity.contentResolver.call(
                     android.net.Uri.parse("content://${activity.packageName}.debugsignals/signals"), "demo", if (on) which else "off", null,
