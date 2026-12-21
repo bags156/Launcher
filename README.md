@@ -21,6 +21,9 @@ Android 10 and newer.
 - **Minimal on Do Not Disturb.** Quiet turns the home screen into a thin clock and a short list of
   app names of its own; the drawer lists names only. Long-press to reorder, remove or add names;
   swipe them sideways for your most-used apps. Any mode can go minimal.
+- **Quiet hours.** The Do Not Disturb mode can keep its own schedule: the launcher turns on its own
+  Do Not Disturb (Quiet, with your usual exceptions) and off again, so the Do Not Disturb gesture
+  can always end it. Android 15 and newer only let an app end Do Not Disturb that it started.
 - **A most-used row that knows the time.** It ranks apps by what you open at this hour (weekdays
   and weekends apart) and in this mode, with old habits fading over a few weeks. Swipe it sideways
   for the next apps; your pinned rows stay put.

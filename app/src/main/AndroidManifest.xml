@@ -23,6 +23,8 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- "Set alarm for 6:30" and "Start a 5 min timer" from search. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Quiet hours start and end on the minute when you allow it (Settings, Alarms & reminders). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Android 15's private space appears in the drawer when it's unlocked (home apps only). -->
     <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" tools:ignore="ProtectedPermissions" />
 
@@ -68,7 +70,16 @@
                 <action android:name="dev.bags156.launcher.DEMO" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- Your phone's Do Not Disturb settings open the Quiet mode's settings from here. -->
+            <intent-filter>
+                <action android:name="android.app.action.AUTOMATIC_ZEN_RULE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".system.QuietHoursReceiver"
+            android:exported="false" />
 
         <service
             android:name=".system.NotificationWatcher"

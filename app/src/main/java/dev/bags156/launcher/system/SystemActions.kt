@@ -75,6 +75,10 @@ object SystemActions {
     /**
      * Turns Do Not Disturb on (priority only, so your exceptions still ring) or off. Returns the new
      * state, or null if the launcher isn't allowed to change it.
+     *
+     * Turning it on starts the launcher's own Quiet mode ([QuietRule]), which the launcher can
+     * always end again. Do Not Disturb started elsewhere (Quick Settings, Bedtime, another app)
+     * can't be ended by any app on Android 15 and newer, so it may stay on: the caller checks.
      */
     fun toggleDnd(context: Context): Boolean? {
         val nm = context.getSystemService(android.app.NotificationManager::class.java)
@@ -82,11 +86,40 @@ object SystemActions {
             it != android.app.NotificationManager.INTERRUPTION_FILTER_ALL && it != android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN
         }
         val target = if (on) android.app.NotificationManager.INTERRUPTION_FILTER_ALL else android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        if (nm.isNotificationPolicyAccessGranted) {
+            // You chose: quiet hours leave it alone until their next start or end.
+            QuietHours.userChanged(context)
+            return if (on) {
+                if (QuietRule.isOn(context)) QuietRule.set(context, false, byUser = true)
+                // Also ends Do Not Disturb that older versions of the launcher started directly.
+                runCatching { nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_ALL) }
+                false
+            } else {
+                if (QuietRule.set(context, true, byUser = true)) true
+                else runCatching { nm.setInterruptionFilter(target); true }.getOrNull()
+            }
+        }
         return when {
-            nm.isNotificationPolicyAccessGranted -> runCatching { nm.setInterruptionFilter(target); !on }.getOrNull()
             NotificationWatcher.instance != null -> runCatching { NotificationWatcher.instance?.requestInterruptionFilter(target); !on }.getOrNull()
             else -> null
         }
+    }
+
+    /** Your phone's Do Not Disturb settings, where its own schedules (like Bedtime) live. */
+    fun openZenSettings(context: Context) {
+        val tries = listOf(Intent("android.settings.ZEN_MODE_SETTINGS"), Intent(Settings.ACTION_SOUND_SETTINGS), Intent(Settings.ACTION_SETTINGS))
+        for (i in tries) if (runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+    }
+
+    /** Android's "Alarms & reminders" switch for the launcher, so quiet hours run on the minute. */
+    fun openExactAlarms(context: Context) {
+        if (Build.VERSION.SDK_INT < 31) return
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + context.packageName))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure { openAppDetails(context) }
     }
 
     fun openDndAccess(context: Context) {

@@ -70,6 +70,12 @@ data class Mode(
     val place: ModePlace? = null,
     /** Stays on while Do Not Disturb is on instead of giving way to the Do Not Disturb mode. */
     val keepOnDnd: Boolean = false,
+    /**
+     * Do Not Disturb trigger: the launcher turns on its own Do Not Disturb on [days] from [startMin]
+     * to [endMin], so the Do Not Disturb gesture can always end it (Android only lets an app end
+     * Do Not Disturb it started).
+     */
+    val quietHours: Boolean = false,
     /** Calendar trigger: only events you're busy for (not ones marked free). */
     val eventBusyOnly: Boolean = true,
     /** Calendar trigger: only events whose title contains this. Blank means any event. */
@@ -332,6 +338,7 @@ fun Mode.toJson(): JSONObject = JSONObject()
         JSONObject().put("latitude", it.latitude).put("longitude", it.longitude).put("radiusMeters", it.radiusMeters)
     } ?: JSONObject.NULL)
     .put("keepOnDnd", keepOnDnd)
+    .put("quietHours", quietHours)
     .put("eventBusyOnly", eventBusyOnly).put("eventMatch", eventMatch)
     .put("pauseDistracting", pauseDistracting)
 
@@ -366,6 +373,7 @@ fun modeFromJson(o: JSONObject): Mode {
         shareMainPins = if (o.isNull("shareMainPins")) null else o.optBoolean("shareMainPins"),
         place = placeFromJson(o.optJSONObject("place")),
         keepOnDnd = o.optBoolean("keepOnDnd", false),
+        quietHours = o.optBoolean("quietHours", false),
         eventBusyOnly = o.optBoolean("eventBusyOnly", true),
         eventMatch = o.optString("eventMatch").trim().take(80),
         pauseDistracting = o.optBoolean("pauseDistracting", false),

@@ -101,6 +101,12 @@ class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
+            // Coming back (say, from granting Do Not Disturb access) catches quiet hours up.
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                dev.bags156.launcher.system.QuietHours.sync(this@MainActivity, app.store.data)
+            }
+        }
+        lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 app.signals.watch()
             }
@@ -206,6 +212,13 @@ class MainActivity : ComponentActivity() {
             ui.reset()
         }
         if (BuildConfig.DEBUG && intent.action == DEMO) Demo.apply(this, app, ui, intent)
+        if (intent.action == android.app.NotificationManager.ACTION_AUTOMATIC_ZEN_RULE) {
+            // From your phone's Do Not Disturb settings: the mode that keeps quiet hours.
+            app.store.data.modes.firstOrNull { it.trigger == dev.bags156.launcher.data.TriggerKind.DND }?.let {
+                ui.editModeId = it.id
+                ui.page = Page.MODE_EDIT
+            }
+        }
     }
 
     /* ------------------------------------------------------------ Widgets ------------------------------------------------------------ */
@@ -423,6 +436,18 @@ object Demo {
                     app.store.data.modes.first().blocks.firstOrNull { it.type == BlockType.NOTE }?.id else null
             }
             "drawer" -> { ui.page = Page.HOME; ui.drawerRequested++ }
+            "quiet" -> {
+                // The Do Not Disturb mode with quiet hours on, at its settings.
+                val quiet = app.store.data.modes.firstOrNull { it.trigger == dev.bags156.launcher.data.TriggerKind.DND }
+                if (quiet != null && intent.getBooleanExtra("off", false)) {
+                    app.store.updateMode(quiet.id) { it.copy(quietHours = false) }
+                    ui.page = Page.HOME
+                } else if (quiet != null) {
+                    app.store.updateMode(quiet.id) { it.copy(quietHours = true, startMin = 22 * 60 + 30, endMin = 6 * 60 + 30) }
+                    ui.editModeId = quiet.id
+                    ui.page = Page.MODE_EDIT
+                }
+            }
             "search" -> {
                 ui.page = Page.HOME
                 ui.query = intent.getStringExtra("query").orEmpty()
