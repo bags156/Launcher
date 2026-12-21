@@ -2,10 +2,12 @@ package dev.bags156.launcher.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -19,6 +21,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -26,14 +30,52 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * The photo behind everything, pre-blurred once. Glass surfaces paint the part of it that sits
  * behind them, so cards look frosted without any per-frame blur.
+ *
+ * The shared blur reaches past a surface's edges, so a dark shape just outside one (hair under the
+ * strip) bleeds into its border. Once a surface stops moving it gets its own frosted slice, blurred
+ * from [sharp] inside its own outline only ([region]).
  */
-class Backdrop(val frosted: ImageBitmap, val screenW: Float, val screenH: Float, val dim: Float)
+class Backdrop(val frosted: ImageBitmap, val screenW: Float, val screenH: Float, val dim: Float, val sharp: ImageBitmap? = null) {
+    private val pixels: IntArray by lazy {
+        IntArray(frosted.width * frosted.height).also { frosted.readPixels(it) }
+    }
+    private val regions = android.util.LruCache<String, ImageBitmap>(32)
+
+    /** Average color (ARGB) of the frosted photo under a rectangle in window coordinates. */
+    fun average(r: androidx.compose.ui.geometry.Rect): Int {
+        val p = GlassMath.photoRect(r.left, r.top, r.width, r.height, screenW, screenH, frosted.width, frosted.height)
+            ?: return 0xFF000000.toInt()
+        return GlassMath.average(pixels, frosted.width, frosted.height, p[0], p[1], p[0] + p[2], p[1] + p[3])
+    }
+
+    private fun key(r: androidx.compose.ui.geometry.Rect) =
+        "${r.left.roundToInt()},${r.top.roundToInt()},${r.width.roundToInt()},${r.height.roundToInt()}"
+
+    fun cachedRegion(r: androidx.compose.ui.geometry.Rect): ImageBitmap? = regions.get(key(r))
+
+    /** The frosted slice for a surface at [r], blurred from its own part of the photo only. */
+    suspend fun region(r: androidx.compose.ui.geometry.Rect): ImageBitmap? {
+        cachedRegion(r)?.let { return it }
+        val photo = sharp ?: return null
+        val made = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val bmp = photo.asAndroidBitmap()
+            val p = GlassMath.photoRect(r.left, r.top, r.width, r.height, screenW, screenH, bmp.width, bmp.height, whole = true)
+                ?: return@withContext null
+            runCatching { dev.bags156.launcher.system.Backgrounds.frostedRegion(bmp, p[0], p[1], p[2], p[3]).asImageBitmap() }.getOrNull()
+        } ?: return null
+        regions.put(key(r), made)
+        return made
+    }
+}
 
 val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
@@ -87,12 +129,35 @@ fun Modifier.glass(shape: Shape, weight: Float = 1f, solid: Color = Ink.Surface,
         val b = LocalBackdrop.current
         val onPhoto = LocalOnPhoto.current
         var pos by remember { mutableStateOf(Offset.Zero) }
+        var box by remember { mutableStateOf(IntSize.Zero) }
+        var slice by remember(b) { mutableStateOf<Pair<androidx.compose.ui.geometry.Rect, ImageBitmap>?>(null) }
+        // Once the surface has been still for a moment, swap in its own frosted slice. Positions are
+        // read inside the flow, so moving surfaces don't recompose every frame.
+        LaunchedEffect(b) {
+            if (b == null) return@LaunchedEffect
+            snapshotFlow { androidx.compose.ui.geometry.Rect(pos, androidx.compose.ui.geometry.Size(box.width.toFloat(), box.height.toFloat())) }
+                .collectLatest { r ->
+                    if (r.width < 1f || r.height < 1f) return@collectLatest
+                    b.cachedRegion(r)?.let { slice = r to it; return@collectLatest }
+                    delay(140)
+                    b.region(r)?.let { slice = r to it }
+                }
+        }
         var m = this
-            .onGloballyPositioned { pos = it.positionInWindow() }
+            .onGloballyPositioned { pos = it.positionInWindow(); box = it.size }
             .clip(shape)
         m = if (b != null) m.drawBehind {
-            drawFrosted(b, pos)
+            val here = androidx.compose.ui.geometry.Rect(pos, size)
+            val own = slice
+            if (own != null && abs(own.first.left - here.left) < 1.5f && abs(own.first.top - here.top) < 1.5f &&
+                abs(own.first.width - here.width) < 1.5f && abs(own.first.height - here.height) < 1.5f
+            ) {
+                drawImage(own.second, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Low)
+            } else drawFrosted(b, pos)
             drawRect(Color.Black.copy(alpha = ((0.10f + b.dim * 0.40f) * weight).coerceAtMost(0.85f)))
+            // Over a dark part of the photo, a little white frost so it still reads as glass.
+            val lift = GlassMath.liftAlpha(GlassMath.luminance(b.average(here)))
+            if (lift > 0.005f) drawRect(Color.White.copy(alpha = lift))
             // Lit from above, like the glass clock.
             drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.White.copy(alpha = 0.10f), 0.6f to Color.White.copy(alpha = 0.02f)))
         } else m.background(if (onPhoto) Color.Black.copy(alpha = (0.42f * weight).coerceAtMost(0.85f)) else solid)

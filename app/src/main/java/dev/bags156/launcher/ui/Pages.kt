@@ -249,11 +249,14 @@ private fun LookPage(data: LauncherData, mode: Mode, apps: List<AppEntry>, actio
         Spacer(Modifier.height(18.dp))
         Text("Icon shape", style = Type.body, modifier = Modifier.padding(bottom = 10.dp))
         Segmented(
-            listOf(IconShape.DEFAULT to "Default", IconShape.CIRCLE to "Round", IconShape.ROUNDED_SQUARE to "Rounded square"),
+            listOf(IconShape.CIRCLE to "Round", IconShape.ROUNDED_SQUARE to "Rounded square", IconShape.DEFAULT to "App's own"),
             s.iconShape,
             { shape -> actions.store.updateSettings { it.copy(iconShape = shape) } },
         )
-        Text("Applies to supported app icons, including themed icons.", style = Type.tiny,
+        Text(
+            if (s.iconShape == IconShape.DEFAULT) "Each app keeps the shape it ships with."
+            else "Every icon gets this shape. Icons that can't be reshaped sit on a white tile of the same shape.",
+            style = Type.tiny,
             modifier = Modifier.padding(top = 8.dp, start = 4.dp))
 
 
