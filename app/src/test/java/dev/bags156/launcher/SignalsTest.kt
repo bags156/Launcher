@@ -43,6 +43,18 @@ class SignalsTest {
         assertNull(minimal.detail)
     }
 
+    @Test fun theWeatherMakesRoomForTheMug() {
+        fun sig(pkg: String, id: String) = Signal(pkg = pkg, id = id, title = id, value = "1")
+        val oura = sig("io.github.bags156.oura", "readiness")
+        val car = sig("io.github.bags156.hyundailock", "car")
+        val weather = sig("io.github.bags156.hyundailock", "weather")
+        val mug = sig("io.github.bags156.embermug", "mug")
+        // mug connected: no weather, and the mug takes its place at the end
+        assertEquals(listOf("readiness", "car", "mug"), Signals.ordered(listOf(mug, car, weather, oura), Signals.SOURCES).map { it.id })
+        // mug gone: the weather is back
+        assertEquals(listOf("readiness", "car", "weather"), Signals.ordered(listOf(car, weather, oura), Signals.SOURCES).map { it.id })
+    }
+
     @Test fun aRowCanOpenYourWeatherApp() {
         val apps = listOf(
             "com.android.chrome" to "Chrome",
