@@ -681,8 +681,18 @@ private fun SignalCell(
     captionSize: Float,
 ) {
     val accent = LocalAccent.current
-    val app = remember(env.apps, signal.pkg) {
-        env.apps.values.firstOrNull { it.pkg == signal.pkg && it.profile == dev.bags156.launcher.data.Profile.PERSONAL }
+    val context = LocalContext.current
+    val app = remember(env.apps, signal.pkg, signal.opens) {
+        // A row may ask to open another app (the temperature opens your weather app).
+        val widgets = if (signal.opens == null) emptyList() else runCatching {
+            val awm = android.appwidget.AppWidgetManager.getInstance(context)
+            env.data.modes.flatMap { it.blocks }
+                .filter { it.type == dev.bags156.launcher.data.BlockType.WIDGET && it.widgetId >= 0 }
+                .mapNotNull { awm.getAppWidgetInfo(it.widgetId)?.provider?.packageName }
+        }.getOrDefault(emptyList())
+        val personal = env.apps.values.filter { it.profile == dev.bags156.launcher.data.Profile.PERSONAL }
+        val target = dev.bags156.launcher.data.Signals.opener(signal.opens, personal.map { it.pkg to it.label }, widgets) ?: signal.pkg
+        personal.firstOrNull { it.pkg == target } ?: env.apps.values.firstOrNull { it.pkg == target }
             ?: env.apps.values.firstOrNull { it.pkg == signal.pkg }
     }
     val attention = signal.state == dev.bags156.launcher.data.SignalState.ATTENTION

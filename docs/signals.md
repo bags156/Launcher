@@ -28,6 +28,7 @@ Each app exposes a read-only content provider.
 | `progress` | real, optional | 0 to 1, how full (kept for later; tiles don't draw it yet) |
 | `action` | text, optional | A button label, like `Lock` |
 | `updated` | integer | When the value was last true, in epoch milliseconds |
+| `opens` | text, optional | What a tap opens instead of your app: a package name, or `weather` for the phone's weather app (the one whose widget is placed, else one called Weather) |
 
 - **Action:** `ContentResolver.call(uri, "action", <id>, null)` runs the row's action and returns a
   `Bundle` with `ok` (boolean) and an optional `message` to show. Only offer actions that are safe

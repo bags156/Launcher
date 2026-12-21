@@ -36,6 +36,11 @@ data class Signal(
     /** A button label, such as "Lock". Tapping it asks the app to do it. */
     val action: String? = null,
     val updated: Long = 0L,
+    /**
+     * What a tap opens instead of the sharing app: a package name, or a kind of app the launcher
+     * finds for you ("weather"). See [opener].
+     */
+    val opens: String? = null,
 ) {
     val key: String get() = "$pkg/$id"
 }
@@ -75,6 +80,23 @@ object Signals {
      * One row of an app's signals cursor as a [Signal], or null when a required column is missing.
      * [column] returns a column's value by name, or null when the column isn't there.
      */
+    /**
+     * The package a tap on a value opens, for a row that asks for something other than its own app.
+     * A package name opens that app if it's installed. "weather" opens your weather app: the one
+     * whose widget you placed, else one called Weather, else any app with weather in its name.
+     * Null means open the sharing app. [apps] are (package, label) of your apps.
+     */
+    fun opener(opens: String?, apps: List<Pair<String, String>>, widgetPackages: Collection<String> = emptyList()): String? {
+        val want = opens?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val installed = apps.map { it.first }.toSet()
+        if ('.' in want) return want.takeIf { it in installed }
+        if (!want.equals("weather", ignoreCase = true)) return null
+        val weathery = apps.filter { (pkg, label) -> "weather" in pkg.lowercase() || "weather" in label.lowercase() }
+        return widgetPackages.firstOrNull { w -> weathery.any { it.first == w } }
+            ?: weathery.firstOrNull { it.second.equals("Weather", ignoreCase = true) }?.first
+            ?: weathery.sortedBy { it.second.lowercase() }.firstOrNull()?.first
+    }
+
     fun fromRow(pkg: String, column: (String) -> Any?): Signal? {
         fun text(name: String, max: Int): String? = (column(name) as? String)?.trim()?.take(max)?.takeIf { it.isNotEmpty() }
         val id = text("id", 40) ?: return null
@@ -101,6 +123,7 @@ object Signals {
             progress = progress,
             action = text("action", 14),
             updated = updated,
+            opens = text("opens", 120),
         )
     }
 }
