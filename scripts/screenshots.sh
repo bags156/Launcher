@@ -331,9 +331,11 @@ if [ "$?" -ne 0 ]; then exit 1; fi
 
 select_icon_shape "Round" CIRCLE
 shoot 38-icon-shape-round 2
-select_icon_shape "Default" DEFAULT
+select_icon_shape "App's own" DEFAULT
 set_icon_size 100
 shoot 36-icons-default-setting 2
+# Back to round, the default, for the rest of the walkthrough.
+select_icon_shape "Round" CIRCLE
 adb shell input keyevent KEYCODE_HOME
 sleep 2
 
