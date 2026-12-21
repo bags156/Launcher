@@ -140,6 +140,11 @@ data class LauncherData(
     val dockSeeded: Boolean = false,
     /** When [manualMode] was picked, so a later Do Not Disturb can win over it (and not an earlier one). */
     val manualAt: Long = 0L,
+    /**
+     * The minimal Do Not Disturb look was left for now: the full home shows while Do Not Disturb
+     * stays on (say, from a schedule the launcher isn't allowed to turn off). Cleared when it ends.
+     */
+    val quietDismissed: Boolean = false,
     /** The most-used row as last shown. It only changes while the screen is off (FrequentRow). */
     val frequent: List<String> = emptyList(),
     /** Apps you put in the drawer's favorites, in order. Separate from the home screen's pinned apps. */
@@ -462,6 +467,7 @@ fun LauncherData.toJson(): JSONObject = JSONObject()
     .put("lastUsed", JSONObject().also { u -> lastUsed.forEach { (k, v) -> u.put(k, v) } })
     .put("dockSeeded", dockSeeded)
     .put("manualAt", manualAt)
+    .put("quietDismissed", quietDismissed)
     .put("frequent", frequent.toJsonArray())
     .put("drawerFavorites", drawerFavorites.toJsonArray())
     .put("presetVersion", presetVersion)
@@ -523,6 +529,7 @@ fun launcherDataFromJson(o: JSONObject): LauncherData {
         lastUsed = lastUsed,
         dockSeeded = o.optBoolean("dockSeeded", false),
         manualAt = o.optLong("manualAt", 0L),
+        quietDismissed = o.optBoolean("quietDismissed", false),
         frequent = o.optJSONArray("frequent").strings(),
         drawerFavorites = o.optJSONArray("drawerFavorites").strings(),
         presetVersion = o.optInt("presetVersion", 0),

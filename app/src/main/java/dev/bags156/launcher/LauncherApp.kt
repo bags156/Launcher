@@ -24,6 +24,7 @@ import dev.bags156.launcher.system.ModeLocations
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class LauncherApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -61,6 +62,10 @@ class LauncherApp : Application() {
         signals = SignalsWatcher(this, scope)
         Media.start(this)
         Dnd.start(this)
+        // "Leave quiet for now" lasts until Do Not Disturb ends; the next time it comes on, so does the quiet look.
+        scope.launch {
+            Dnd.since.collect { if (it == 0L && store.data.quietDismissed) store.update { d -> d.copy(quietDismissed = false) } }
+        }
         // The most-used row only changes while the screen is off or waking, so apps never shift under your thumb.
         ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {

@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import dev.bags156.launcher.data.ActionKind
+import dev.bags156.launcher.data.TriggerKind
 import dev.bags156.launcher.data.AppEntry
 import dev.bags156.launcher.data.AppsDisplay
 import dev.bags156.launcher.data.Block
@@ -543,6 +545,20 @@ private fun PickAppsSheet(purpose: PickPurpose, data: LauncherData, mode: Mode, 
 private fun ModeMenuSheet(data: LauncherData, mode: Mode, ui: UiState, actions: Actions) {
     val accent = LocalAccent.current
     SheetTitle("Modes", if (data.manualMode.isEmpty()) "Switching on its own. Pick one to stay in it." else "Picked by hand. Go back to automatic any time.")
+    // While Do Not Disturb is on: leave the quiet look without turning Do Not Disturb off (which a
+    // schedule may not allow), or go back to it.
+    val dndOn = dev.bags156.launcher.system.Dnd.since.collectAsState().value > 0L
+    val quietMode = data.modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.DND }
+    if (dndOn && quietMode != null) {
+        if (!data.quietDismissed) {
+            ModeRow(Glyph.mode(data.modes.first().icon), "Leave ${quietMode.name} for now", "Full home screen until Do Not Disturb ends",
+                selected = false, accent = accent) { actions.leaveQuiet(); ui.sheet = null }
+        } else {
+            ModeRow(Glyph.mode(quietMode.icon), "Back to ${quietMode.name}", "The quiet look, while Do Not Disturb is on",
+                selected = false, accent = accent) { actions.backToQuiet(); ui.sheet = null }
+        }
+        Spacer(Modifier.height(6.dp))
+    }
     if (data.manualMode.isNotEmpty()) {
         ModeRow(Glyph.sparkle, "Automatic", "Follow the schedules", selected = false, accent = accent) {
             actions.switchMode(null); ui.sheet = null
