@@ -61,13 +61,11 @@ object Signals {
     )
 
     /**
-     * Values that step aside while another is showing, as (hidden, while showing) keys: the
+     * Values that step aside while another is showing, as (hidden, while showing) row ids: the
      * weather makes room for the mug while it's connected, so the strip keeps six roomy values.
      * The mug sits right where the weather was, at the end.
      */
-    val YIELDS = listOf(
-        "io.github.bags156.hyundailock/weather" to "io.github.bags156.embermug/mug",
-    )
+    val YIELDS = listOf("weather" to "mug")
 
     /**
      * The order of [sources], and each app's own order within it, so values never trade places.
@@ -76,9 +74,9 @@ object Signals {
      */
     fun ordered(signals: List<Signal>, sources: List<SignalSource>): List<Signal> {
         fun place(s: Signal) = sources.indexOfFirst { it.pkg == s.pkg }.let { if (it < 0) Int.MAX_VALUE else it }
-        val keys = signals.map { it.key }.toSet()
-        val hidden = YIELDS.filter { (_, showing) -> showing in keys }.map { it.first }.toSet()
-        return signals.filter { it.key !in hidden }.sortedBy { place(it) }
+        val ids = signals.map { it.id }.toSet()
+        val hidden = YIELDS.filter { (_, showing) -> showing in ids }.map { it.first }.toSet()
+        return signals.filter { it.id !in hidden }.sortedBy { place(it) }
     }
 
     /**
