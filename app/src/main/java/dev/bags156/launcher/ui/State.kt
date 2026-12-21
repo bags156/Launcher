@@ -242,15 +242,21 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
                         else { ui.toast("Allow Launcher under Do Not Disturb access to turn it on and off"); SystemActions.openDndAccess(context) }
                         wasOn
                     }
-                    else -> {
-                        if (nowOn) store.update { it.copy(quietDismissed = false) }
-                        ui.toast(if (nowOn) "Do Not Disturb on" else "Do Not Disturb off")
-                        // Android 15 and newer don't let an app turn off Do Not Disturb that a schedule
-                        // (or another app) turned on. Say so, and keep the full home showing meanwhile.
-                        if (!nowOn) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    true -> {
+                        store.update { it.copy(quietDismissed = false) }
+                        ui.toast("Do Not Disturb on")
+                        true
+                    }
+                    false -> {
+                        // Android 15 and newer only let an app turn off Do Not Disturb it turned on itself.
+                        // If it came from Quick Settings (or a schedule, or another app), it stays on: say
+                        // so and open Quick Settings, where one tap turns it off. The full home shows meanwhile.
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                             Dnd.refresh(context)
-                            if (Dnd.since.value > 0L) ui.toast("Do Not Disturb stays on from its schedule, which only Quick Settings can turn off. Your full home screen shows until it ends.")
-                        }, 700)
+                            if (Dnd.since.value == 0L) ui.toast("Do Not Disturb off")
+                            else if (SystemActions.quickSettings(context)) ui.toast("Android only lets Quick Settings turn this Do Not Disturb off. Tap it there.")
+                            else ui.toast("Showing your full home screen. Android only lets Quick Settings turn this Do Not Disturb off.")
+                        }, 500)
                         true
                     }
                 }
