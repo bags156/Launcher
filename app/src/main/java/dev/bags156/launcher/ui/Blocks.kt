@@ -629,17 +629,32 @@ private fun SignalsBlock(env: HomeEnv, actions: Actions) {
             dev.bags156.launcher.data.Signals.stripLines(env.signals.size).forEach { count ->
                 val line = env.signals.subList(next, next + count)
                 next += count
-                val cell = (total - StripDivider * (count - 1)) / count
-                val inner = with(density) { (cell - 8.dp).toPx() }
+                val avail = with(density) { (total - StripDivider * (count - 1)).toPx() }
+                val pad = with(density) { 8.dp.toPx() }
+                // Each cell is as wide as its own value or caption needs (a "65" needs less than
+                // "Bentonville"); room to spare is shared out evenly, and if there's too little,
+                // every cell gives some up and its text shrinks to fit.
+                val widths = remember(line.map { Triple(it.value, it.caption ?: it.title, it.action) }, avail) {
+                    val natural = line.map { s ->
+                        val value = measurer.measure(s.value, stripStyle(s.value), maxLines = 1, softWrap = false).size.width.toFloat()
+                        val under = s.action?.let { measurer.measure(it, Type.tiny.copy(fontWeight = FontWeight.Medium), maxLines = 1).size.width + pad * 3 }
+                            ?: measurer.measure(s.caption ?: s.title, Type.tiny.copy(fontSize = 12.sp), maxLines = 1, softWrap = false).size.width.toFloat()
+                        maxOf(value, under) + pad
+                    }
+                    val sum = natural.sum()
+                    if (sum <= avail) natural.map { it + (avail - sum) / count } else natural.map { it * avail / sum }
+                }
                 // Captions share one size per line, the largest at which all of them fit.
-                val captions = line.filter { it.action == null }.map { it.caption ?: it.title }
-                val captionSize = remember(captions, inner) { captions.minOfOrNull { fitCaption(measurer, it, inner) } ?: 12f }
+                val captionSize = remember(widths, line.map { it.caption ?: it.title }) {
+                    line.indices.filter { line[it].action == null }
+                        .minOfOrNull { fitCaption(measurer, line[it].caption ?: line[it].title, widths[it] - pad) } ?: 12f
+                }
                 Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
                     line.forEachIndexed { i, signal ->
                         if (i > 0) Box(Modifier.width(StripDivider).height(30.dp).background(Color.White.copy(alpha = 0.14f)))
                         androidx.compose.runtime.key(signal.key) {
-                            val size = remember(signal.value, inner) { fitStripValue(measurer, signal.value, inner) }
-                            SignalCell(signal, env, actions, Modifier.weight(1f), size, captionSize)
+                            val size = remember(signal.value, widths[i]) { fitStripValue(measurer, signal.value, widths[i] - pad) }
+                            SignalCell(signal, env, actions, Modifier.weight(widths[i].coerceAtLeast(1f)), size, captionSize)
                         }
                     }
                 }

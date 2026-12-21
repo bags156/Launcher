@@ -34,18 +34,20 @@ class DebugSignalsProvider : ContentProvider() {
             "locking" -> c.addRow(arrayOf<Any?>("car", "Car", "Locking…", null, "busy", null, null, now, null, null))
             else -> c.addRow(arrayOf<Any?>("car", "Car", "Locked", "Updated 12 min ago", "ok", null, null, now, "12m ago", null))
         }
-        if (!mug) c.addRow(arrayOf<Any?>("weather", "Weather", "43°", "Rogers, Arkansas", "ok", null, null, now, "Rogers", "weather"))
-        if (mug) c.addRow(arrayOf<Any?>("mug", "Mug", "131°F", "Heating to 135°F", "busy", 0.82, null, now, null, null))
+        if (!mug || seven) c.addRow(arrayOf<Any?>("weather", "Weather", "43°", "Rogers, Arkansas", "ok", null, null, now, "Bentonville", "weather"))
+        if (mug) c.addRow(arrayOf<Any?>("mug", "Mug", if (seven) "54°C" else "131°F", "Heating to 135°F", "ok", 0.82, null, now, null, null))
         return c
     }
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         when (method) {
             "demo" -> {
-                // "on": everything with the mug; "five": like the phone, the car and weather instead of the mug; "off": nothing.
-                on = arg == "on" || arg == "five"
+                // "on": everything with the mug; "five": like the phone, the car and weather instead of the mug;
+                // "seven": the phone with the mug on too, all in one line; "off": nothing.
+                on = arg == "on" || arg == "five" || arg == "seven"
                 mug = arg != "five"
-                if (arg != "five") car = "unlocked"
+                seven = arg == "seven"
+                if (arg != "five" && arg != "seven") car = "unlocked"
             }
             "action" -> {
                 if (arg != "car" || car != "unlocked") return Bundle().apply { putBoolean("ok", false); putString("message", "Nothing to do") }
@@ -69,5 +71,6 @@ class DebugSignalsProvider : ContentProvider() {
         @Volatile var on = false
         @Volatile var car = "unlocked"
         @Volatile var mug = true
+        @Volatile var seven = false
     }
 }
