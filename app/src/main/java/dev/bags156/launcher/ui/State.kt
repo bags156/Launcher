@@ -233,14 +233,23 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
             ActionKind.EDIT -> { ui.editing = true; true }
             ActionKind.MODES -> { ui.sheet = Sheet.ModeMenu; true }
             ActionKind.DND -> {
+                val wasOn = Dnd.since.value > 0L
+                // Turning it off always leaves the quiet look straight away, even if Do Not Disturb stays on.
+                if (wasOn) leaveQuiet()
                 when (val nowOn = SystemActions.toggleDnd(context)) {
-                    null -> { ui.toast("Allow Launcher under Do Not Disturb access to turn it on and off"); SystemActions.openDndAccess(context); false }
+                    null -> {
+                        if (wasOn) ui.toast("Showing your full home screen. To turn Do Not Disturb off too, allow Launcher under Do Not Disturb access.")
+                        else { ui.toast("Allow Launcher under Do Not Disturb access to turn it on and off"); SystemActions.openDndAccess(context) }
+                        wasOn
+                    }
                     else -> {
+                        if (nowOn) store.update { it.copy(quietDismissed = false) }
                         ui.toast(if (nowOn) "Do Not Disturb on" else "Do Not Disturb off")
-                        // A schedule or another app can keep it on; say so instead of looking broken.
+                        // Android 15 and newer don't let an app turn off Do Not Disturb that a schedule
+                        // (or another app) turned on. Say so, and keep the full home showing meanwhile.
                         if (!nowOn) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                             Dnd.refresh(context)
-                            if (Dnd.since.value > 0L) ui.toast("Do Not Disturb is still on from a schedule. Turn that off in Quick Settings.")
+                            if (Dnd.since.value > 0L) ui.toast("Do Not Disturb stays on from its schedule, which only Quick Settings can turn off. Your full home screen shows until it ends.")
                         }, 700)
                         true
                     }
@@ -269,6 +278,16 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
                 }
             }
         }
+    }
+
+    /** Shows the full home while Do Not Disturb stays on, until it next turns off. */
+    fun leaveQuiet() {
+        store.update { it.copy(quietDismissed = true) }
+    }
+
+    /** Goes back to the quiet look while Do Not Disturb is still on. */
+    fun backToQuiet() {
+        store.update { it.copy(quietDismissed = false) }
     }
 
     fun switchMode(mode: Mode?) {

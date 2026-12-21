@@ -25,7 +25,7 @@ object ModeResolver {
             modes.firstOrNull { it.id == DRIVE_MODE_ID && it.enabled }?.let { return it }
         }
         val manual = if (data.manualMode.isNotEmpty()) modes.firstOrNull { it.id == data.manualMode } else null
-        val quiet = if (dndSince > 0L) modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.DND } else null
+        val quiet = if (dndSince > 0L && !data.quietDismissed) modes.drop(1).firstOrNull { it.enabled && it.trigger == TriggerKind.DND } else null
         if (manual != null && (quiet == null || manual.keepOnDnd || data.manualAt >= dndSince)) return manual
         val automatic = modes.drop(1).firstOrNull {
             it.enabled && it.trigger == TriggerKind.BLUETOOTH && it.btAddress.isNotEmpty() &&

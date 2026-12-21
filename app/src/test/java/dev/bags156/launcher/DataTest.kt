@@ -62,6 +62,7 @@ class DataTest {
             tags = mapOf("a/b#0" to setOf("fun", "coffee")),
             usage = mapOf("a/b#0" to 7),
             manualAt = 1234L,
+            quietDismissed = true,
             frequent = listOf("a/b#0", "c/d#0"),
             drawerFavorites = listOf("c/d#0", "a/b#0"),
         ).let { it.copy(settings = it.settings.copy(name = "Will", columns = 5, iconSizePercent = 80, iconShape = IconShape.ROUNDED_SQUARE, glassHint = true, keyboardOnOpen = true,
@@ -75,6 +76,7 @@ class DataTest {
         assertEquals(data.tags, back.tags)
         assertEquals(data.usage, back.usage)
         assertEquals(data.manualAt, back.manualAt)
+        assertEquals(true, back.quietDismissed)
         assertEquals(data.frequent, back.frequent)
         assertEquals(data.drawerFavorites, back.drawerFavorites)
     }
@@ -403,6 +405,17 @@ class DataTest {
         assertEquals(ActionKind.MODE_PREV, back[Gesture.ROWS_RIGHT]?.kind)
         assertEquals(ActionKind.ALARMS, back[Gesture.CLOCK_TAP]?.kind)
         assertEquals(ActionKind.CALENDAR, back[Gesture.DATE_TAP]?.kind)
+    }
+
+    @Test fun leavingQuietShowsTheUsualModeWhileDoNotDisturbStaysOn() {
+        val data = LauncherData(modes = defaultModes())
+        val evening = LocalDateTime.of(2026, 12, 14, 21, 0)
+        assertEquals("quiet", ModeResolver.resolve(data, evening, emptySet(), dndSince = 5_000L).id)
+        // Left for now (Do Not Disturb from a schedule the launcher can't turn off): the usual mode shows.
+        assertEquals("everyday", ModeResolver.resolve(data.copy(quietDismissed = true), evening, emptySet(), 5_000L).id)
+        // Older saved data has no such field: not left.
+        val older = JSONObject(data.toJson().toString()).apply { remove("quietDismissed") }
+        assertEquals(false, launcherDataFromJson(older).quietDismissed)
     }
 
     @Test fun doNotDisturbWinsUnlessAModeWasPickedAfterIt() {
