@@ -72,6 +72,30 @@ object Backgrounds {
         return small
     }
 
+    /**
+     * Frosted glass for one surface: the part of the photo at (x, y, w, h), shrunk and blurred the
+     * same way as [frosted], but only from inside that part, so nothing outside bleeds in.
+     */
+    fun frostedRegion(src: Bitmap, x: Int, y: Int, w: Int, h: Int): Bitmap {
+        val sw = max(2, w / 12)
+        val sh = max(2, h / 12)
+        val small = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
+        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(1.35f) })
+        }
+        android.graphics.Canvas(small).drawBitmap(src, android.graphics.Rect(x, y, x + w, y + h), android.graphics.Rect(0, 0, sw, sh), paint)
+        val px = IntArray(sw * sh)
+        small.getPixels(px, 0, sw, 0, 0, sw, sh)
+        val tmp = IntArray(sw * sh)
+        // Edges repeat their own pixels (the passes clamp), so the blur stays inside the surface.
+        repeat(3) {
+            boxPass(px, tmp, sw, sh, 5, horizontal = true)
+            boxPass(tmp, px, sw, sh, 5, horizontal = false)
+        }
+        small.setPixels(px, 0, sw, 0, 0, sw, sh)
+        return small
+    }
+
     /** One box-blur pass over rows or columns; three of each approximate a Gaussian. */
     private fun boxPass(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean) {
         val lines = if (horizontal) h else w

@@ -113,8 +113,14 @@ class DataTest {
         fun load(shape: String?) = launcherDataFromJson(JSONObject().put("settings", JSONObject().also {
             if (shape != null) it.put("iconShape", shape)
         })).settings.iconShape
-        assertEquals(IconShape.DEFAULT, load(null))
-        assertEquals(IconShape.DEFAULT, load("future-shape"))
+        assertEquals(IconShape.CIRCLE, load(null))
+        assertEquals(IconShape.CIRCLE, load("future-shape"))
+        // an old file's "Default" was never a choice: it becomes round once...
+        assertEquals(IconShape.CIRCLE, load("DEFAULT"))
+        assertEquals(IconShape.ROUNDED_SQUARE, load("ROUNDED_SQUARE"))
+        // ...while picking "App's own" after that sticks
+        val chosen = launcherDataFromJson(JSONObject(LauncherData(settings = Settings(iconShape = IconShape.DEFAULT)).toJson().toString()))
+        assertEquals(IconShape.DEFAULT, chosen.settings.iconShape)
         for (shape in IconShape.entries) {
             val data = LauncherData(settings = Settings(iconShape = shape, iconSizePercent = 80))
             val restored = launcherDataFromJson(JSONObject(data.toJson().toString()))

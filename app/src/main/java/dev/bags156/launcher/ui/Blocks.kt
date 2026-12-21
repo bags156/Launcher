@@ -200,7 +200,7 @@ private fun ClockBlock(block: Block, env: HomeEnv, ui: UiState, actions: Actions
     fun Modifier.gesture(g: Gesture, label: String) =
         if (env.editing || env.settings.gestures[g]?.kind in setOf(null, ActionKind.NONE)) this
         else this.tap(label = label) { actions.gesture(g, env.data) }
-    Column(Modifier.fillMaxWidth().padding(start = 6.dp, top = 4.dp, bottom = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 6.dp, top = 2.dp, bottom = 2.dp)) {
         if (block.showGreeting) {
             Text(greeting(env.now, env.settings.name), style = Type.body.copy(color = if (env.glass) Ink.Text2 else Ink.Muted))
             Spacer(Modifier.height(2.dp))
@@ -208,7 +208,7 @@ private fun ClockBlock(block: Block, env: HomeEnv, ui: UiState, actions: Actions
         Box(Modifier.gesture(Gesture.CLOCK_TAP, "Open alarms")) { ClockFace(env.settings.clockStyle, env.now) }
         if (env.settings.clockStyle == ClockStyle.GLASS) {
             // The glass clock gets the date written out under it, in the same voice.
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Column(Modifier.gesture(Gesture.DATE_TAP, "Open calendar")) {
                 Text(longDate(env.now), style = Type.dateline.onPhoto(env.glass), modifier = Modifier.padding(start = 2.dp))
                 if (block.showSmartLine) {

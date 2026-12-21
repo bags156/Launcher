@@ -201,7 +201,7 @@ fun LauncherRoot(actions: Actions, ui: UiState) {
             val p = drawer.value
             val pair = photos
             val backdrop = if (background.kind == BackgroundKind.PHOTO && pair != null)
-                remember(pair, screenW, screenH, background.dim) { Backdrop(pair.second, screenW, screenH, background.dim / 100f) } else null
+                remember(pair, screenW, screenH, background.dim) { Backdrop(pair.second, screenW, screenH, background.dim / 100f, sharp = pair.first) } else null
 
             fun openDrawer() = drawer.animateTo(1f)
             fun closeDrawer() = drawer.animateTo(0f) {
@@ -594,7 +594,7 @@ private fun HomeScreen(
                             .nestedScroll(connection)
                             .verticalScroll(scroll)
                             .padding(horizontal = 16.dp)
-                            .padding(top = 18.dp, bottom = 24.dp)
+                            .padding(top = 6.dp, bottom = 24.dp)
                     ) {
                         if (showHint) {
                             GlassHint(
@@ -873,19 +873,21 @@ private fun SearchBar(modifier: Modifier, onAllApps: () -> Unit, onSearch: () ->
             .padding(top = 12.dp, bottom = 12.dp)
             .fillMaxWidth()
             .height(56.dp)
-            .glass(RoundedCornerShape(28.dp), weight = 1.2f)
+            .glass(RoundedCornerShape(28.dp), weight = 1f)
             .semantics { contentDescription = "Search" }
             .tap(label = "Search", onClick = onSearch)
             .padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LineIcon(Glyph.search, size = 20.dp, color = Ink.Text2, stroke = 1.9f)
+        // Frosted like the strip above, so it carries the same bright text.
+        val ink = if (LocalBackdrop.current != null) Ink.Text else Ink.Text2
+        LineIcon(Glyph.search, size = 20.dp, color = ink, stroke = 1.9f)
         Spacer(Modifier.width(12.dp))
-        Text("Search", style = Type.body.copy(fontSize = 16.sp, color = Ink.Text2), modifier = Modifier.weight(1f))
+        Text("Search", style = Type.body.copy(fontSize = 16.sp, color = ink), modifier = Modifier.weight(1f))
         Box(
             Modifier.size(40.dp).clip(CircleShape).semantics { contentDescription = "All apps" }.tap(label = "All apps", onClick = onAllApps),
             contentAlignment = Alignment.Center,
-        ) { LineIcon(Glyph.grid, size = 20.dp, color = Ink.Text2, stroke = 2.4f) }
+        ) { LineIcon(Glyph.grid, size = 20.dp, color = ink, stroke = 2.4f) }
     }
 }
 

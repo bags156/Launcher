@@ -297,8 +297,8 @@ fun SmartLine(now: LocalDateTime, smart: Smart?, color: androidx.compose.ui.grap
 fun GlassClock(text: String, width: androidx.compose.ui.unit.Dp, color: androidx.compose.ui.graphics.Color = Ink.Text) {
     val d = LocalDensity.current
     val context = LocalContext.current
-    // Leave room beside the time, even with four wide digits.
-    val sizeDp = (width.value / 1.9f).coerceIn(64f, 184f) * 0.85f
+    // Leave room beside the time, even with four wide digits, and for your photo below it.
+    val sizeDp = (width.value / 1.9f).coerceIn(64f, 184f) * 0.77f
     val fontPx = with(d) { sizeDp.dp.toPx() }
     val typeface = remember { androidx.core.content.res.ResourcesCompat.getFont(context, dev.bags156.launcher.R.font.display_clock) }
     // In this font the digits run from 0.673 em above the baseline to 0.014 below, so with the
@@ -325,6 +325,7 @@ fun GlassClock(text: String, width: androidx.compose.ui.unit.Dp, color: androidx
 
     val backdrop = LocalBackdrop.current
     var pos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+
     val brighten = remember {
         androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
             1.45f, 0f, 0f, 0f, 16f,
@@ -347,6 +348,9 @@ fun GlassClock(text: String, width: androidx.compose.ui.unit.Dp, color: androidx
             .drawBehind {
                 val t = turn.value
                 val roll = inkHeight * 0.24f
+                // Under the clock's glass is one tone: the photo's average behind the whole time, so a
+                // digit over a bright cloud matches one over plain sky. A little of the photo shows through.
+                val tone = backdrop?.let { androidx.compose.ui.graphics.Color(GlassMath.brighten(it.average(androidx.compose.ui.geometry.Rect(pos, size)))) }
                 val light = androidx.compose.ui.graphics.Brush.verticalGradient(
                     0f to androidx.compose.ui.graphics.Color.White.copy(alpha = 0.30f),
                     1f to androidx.compose.ui.graphics.Color.Transparent,
@@ -363,7 +367,8 @@ fun GlassClock(text: String, width: androidx.compose.ui.unit.Dp, color: androidx
                         if (backdrop != null) {
                             clipPath(g.path) {
                                 val area = g.bounds.inflate(2f)
-                                drawFrosted(backdrop, pos + androidx.compose.ui.geometry.Offset(0f, dy), colorFilter = brighten, alpha = alpha, area = area)
+                                if (tone != null) drawRect(tone.copy(alpha = alpha), topLeft = area.topLeft, size = area.size)
+                                drawFrosted(backdrop, pos + androidx.compose.ui.geometry.Offset(0f, dy), colorFilter = brighten, alpha = 0.3f * alpha, area = area)
                                 drawRect(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f * alpha), topLeft = area.topLeft, size = area.size)
                                 drawRect(light, topLeft = area.topLeft, size = area.size, alpha = alpha)
                             }

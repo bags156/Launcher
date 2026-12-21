@@ -293,7 +293,8 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
 
     private fun diskFile(entry: AppEntry, shape: IconShape): File {
         // Reuse existing disk icons for Default so updating doesn't slow down the first frame.
-        val variant = if (shape == IconShape.DEFAULT) "" else "_${shape.name}"
+        // "2": shaped icons now put icons that can't be reshaped on a tile, so older files are stale.
+        val variant = if (shape == IconShape.DEFAULT) "" else "_${shape.name}2"
         val filename = entry.key.replace(Regex("[^A-Za-z0-9._-]"), "_") + "_$iconPx$variant.png"
         return File(iconDir, filename)
     }
@@ -329,11 +330,13 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
         }
         val info = activityInfo(entry) ?: return null
         val raw = if (shape == IconShape.DEFAULT) null else runCatching { info.getIcon(densityDpi) }.getOrNull()
-        val bitmap = if (raw is AdaptiveIconDrawable) {
-            withProfileBadge(entry, IconRendering.render(raw, iconPx, shape))
-        } else {
-            val original = runCatching { info.getBadgedIcon(densityDpi) }.getOrNull() ?: return null
-            render(original, iconPx)
+        val bitmap = when {
+            raw is AdaptiveIconDrawable -> withProfileBadge(entry, IconRendering.render(raw, iconPx, shape))
+            raw != null -> withProfileBadge(entry, IconRendering.plated(raw, iconPx, shape))
+            else -> {
+                val original = runCatching { info.getBadgedIcon(densityDpi) }.getOrNull() ?: return null
+                render(original, iconPx)
+            }
         }
         runCatching { file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         return bitmap

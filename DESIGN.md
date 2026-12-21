@@ -19,8 +19,9 @@ What the research behind this launcher settled on, so later changes keep the sam
    photo drawn behind it, a dark tint and a light top edge, so it costs nothing per frame. Text on
    a photo gets a soft shadow. One accent, used sparingly, taken from the photo when there is one.
 5. **One bold thing: the glass clock.** The time is set in Bricolage Grotesque, narrow and extra
-   bold, and every letter is a window of frosted glass cut from your photo: brightened, lit from
-   above, a thin light edge, a soft shadow beneath. Everything around it stays quiet. Bricolage
+   bold, and every letter is a window of frosted glass cut from your photo: brightened, one tone
+   across the whole time with a little of the photo showing through, lit from above, a thin light
+   edge, a soft shadow beneath. Everything around it stays quiet. Bricolage
    (600 and 300) also carries page titles, the date, the minimal look and the drawer's index
    letters; Inter carries everyday text. Section names are sentence case, never spaced capitals.
    Icons are line drawings at the text's stroke weight.
@@ -37,7 +38,8 @@ What the research behind this launcher settled on, so later changes keep the sam
 |---|---|
 | Background | #000000 |
 | Card | #0D0D0D, 1 px #1F1F1F, 24 dp corners |
-| Glass (photo backgrounds) | frosted photo (1/12 size, 3 box-blur passes, saturation 1.35), black at 12% + dim × 45%, white 5%, 1 px edge white 24% → 6% |
+| Glass (photo backgrounds) | frosted photo (1/12 size, 3 box-blur passes, saturation 1.35; once a surface is still, blurred from its own area only), black at 12% + dim × 45%, white frost up to 24% over dark areas, white 5%, 1 px edge white 24% → 6% |
+| Icons | one shape for all (round by default); icons that can't be reshaped are cut if they fill their square, else on a white tile at 68% |
 | Text | #F2F2F2 / #D6D6D6 / #9A9A9A |
 | Accent (default) | #8AB4FF |
 | Spatial spring | damping 0.86, stiffness 420 |

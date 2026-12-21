@@ -31,6 +31,31 @@ internal object IconRendering {
         return masked(bitmap, shape)
     }
 
+    /**
+     * An icon that can't be reshaped (not adaptive) in [shape]: one that fills its square is cut to
+     * the shape directly; one with its own outline sits on a white tile of the shape.
+     */
+    fun plated(drawable: Drawable, size: Int, shape: IconShape): Bitmap {
+        val full = render(drawable, size)
+        if (shape == IconShape.DEFAULT) return full
+        val px = IntArray(size * size)
+        full.getPixels(px, 0, size, 0, 0, size, size)
+        if (IconMath.fillsSquare(px, size)) {
+            // Slightly larger, so the cut lands inside the icon's own edge.
+            val grown = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val pad = (size * 0.04f).toInt()
+            Canvas(grown).drawBitmap(full, null, Rect(-pad, -pad, size + pad, size + pad), Paint(Paint.FILTER_BITMAP_FLAG))
+            return masked(grown, shape)
+        }
+        val plate = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(plate)
+        canvas.drawColor(0xFFFFFFFF.toInt())
+        val inner = (size * 0.68f).toInt()
+        val offset = (size - inner) / 2
+        canvas.drawBitmap(full, null, Rect(offset, offset, offset + inner, offset + inner), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        return masked(plate, shape)
+    }
+
     fun themed(drawable: Drawable, size: Int, accent: Int, shape: IconShape): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
