@@ -254,8 +254,8 @@ class Actions(private val context: Context, val app: LauncherApp, val ui: UiStat
                         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                             Dnd.refresh(context)
                             if (Dnd.since.value == 0L) ui.toast("Do Not Disturb off")
-                            else if (SystemActions.quickSettings(context)) ui.toast("Android only lets Quick Settings turn this Do Not Disturb off. Tap it there.")
-                            else ui.toast("Showing your full home screen. Android only lets Quick Settings turn this Do Not Disturb off.")
+                            else if (SystemActions.quickSettings(context)) ui.toast("This Do Not Disturb didn't come from Launcher, so only Quick Settings can turn it off. Tap it there.")
+                            else ui.toast("Showing your full home screen. This Do Not Disturb didn't come from Launcher, so only Quick Settings can turn it off.")
                         }, 500)
                         true
                     }

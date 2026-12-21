@@ -79,6 +79,8 @@ import dev.bags156.launcher.system.LockService
 import dev.bags156.launcher.system.Media
 import dev.bags156.launcher.system.NotificationWatcher
 import dev.bags156.launcher.system.SystemActions
+import dev.bags156.launcher.system.QuietHours
+import dev.bags156.launcher.system.QuietRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -418,6 +420,16 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
     var name by remember(m.id) { mutableStateOf(m.name) }
     var timeDialog by remember { mutableIntStateOf(0) } // 1 = start, 2 = end
     var btTick by remember { mutableIntStateOf(0) }
+    // Permissions you grant in Settings show as soon as you come back.
+    var resumeTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val btPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) { Bluetooth.start(context); btTick++ } else actions.ui.toast("Without Bluetooth access, Drive mode can't tell when you're in the car")
     }
@@ -488,29 +500,47 @@ private fun ModeEditPage(m: Mode, data: LauncherData, ui: UiState, actions: Acti
             Spacer(Modifier.height(14.dp))
             when (m.trigger) {
                 TriggerKind.MANUAL -> Text("Pick it from the mode button at the top of your home screen.", style = Type.small)
-                TriggerKind.DND -> Text(
-                    "Follows Do Not Disturb, including when Bedtime turns it on. Modes set to stay on during " +
-                        "Do Not Disturb, and modes you pick while it's on, come first.",
-                    style = Type.small.copy(lineHeight = 19.sp),
-                )
-                TriggerKind.TIME -> {
-                    val names = listOf("M", "T", "W", "T", "F", "S", "S")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        names.forEachIndexed { i, n ->
-                            val on = m.days and (1 shl i) != 0
-                            Box(
-                                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp))
-                                    .background(if (on) LocalAccent.current else Ink.Surface)
-                                    .border(1.dp, if (on) Color.Transparent else Ink.Line2, RoundedCornerShape(14.dp))
-                                    .tap { update { it.copy(days = it.days xor (1 shl i)) } },
-                                contentAlignment = Alignment.Center,
-                            ) { Text(n, style = Type.small.copy(color = if (on) Ink.Black else Ink.Text2, fontWeight = FontWeight.Medium)) }
-                        }
+                TriggerKind.DND -> {
+                    Text(
+                        "Follows Do Not Disturb, including when Bedtime turns it on. Modes set to stay on during " +
+                            "Do Not Disturb, and modes you pick while it's on, come first.",
+                        style = Type.small.copy(lineHeight = 19.sp),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    SettingRow("Quiet hours", "Launcher turns Do Not Disturb on and off on a schedule, so the Do Not Disturb gesture can always end it", Glyph.moon) {
+                        Toggle(m.quietHours, { on ->
+                            update { mm ->
+                                // A mode that never had times gets a night instead of 9 to 5.
+                                if (on && mm.startMin == 9 * 60 && mm.endMin == 17 * 60) mm.copy(quietHours = true, startMin = 22 * 60 + 30, endMin = 6 * 60 + 30)
+                                else mm.copy(quietHours = on)
+                            }
+                        }, "Quiet hours")
                     }
-                    Spacer(Modifier.height(10.dp))
-                    SettingRow("Starts", ModeResolver.clock(m.startMin), Glyph.clock, onClick = { timeDialog = 1 })
-                    SettingRow("Ends", ModeResolver.clock(m.endMin), Glyph.clock, onClick = { timeDialog = 2 })
+                    if (m.quietHours) {
+                        Spacer(Modifier.height(10.dp))
+                        ScheduleRows(m, update) { timeDialog = it }
+                        val allowed = remember(resumeTick) { QuietRule.allowed(context) }
+                        val exact = remember(resumeTick) { QuietHours.exactAllowed(context) }
+                        Spacer(Modifier.height(10.dp))
+                        if (!allowed) {
+                            Text("Allow Do Not Disturb access so Launcher can start and end quiet hours.", style = Type.small)
+                            Spacer(Modifier.height(10.dp))
+                            GhostButton("Allow Do Not Disturb access", Modifier.fillMaxWidth(), icon = Glyph.quiet) { SystemActions.openDndAccess(context) }
+                        } else if (!exact) {
+                            SettingRow("Start on the minute", "Allow alarms for Launcher, or Android can start and end quiet hours a few minutes late", Glyph.clock,
+                                onClick = { SystemActions.openExactAlarms(context) })
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Launcher can only turn off Do Not Disturb that it started, so turn off Bedtime and any other Do Not Disturb " +
+                                "schedule on your phone. Quiet hours replace them, with the same exceptions.",
+                            style = Type.small.copy(lineHeight = 19.sp),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        GhostButton("Open Do Not Disturb settings", Modifier.fillMaxWidth(), icon = Glyph.gear) { SystemActions.openZenSettings(context) }
+                    }
                 }
+                TriggerKind.TIME -> ScheduleRows(m, update) { timeDialog = it }
                 TriggerKind.LOCATION -> PlaceSettings(m, actions, update)
                 TriggerKind.CALENDAR -> CalendarSettings(m, actions, update)
                 TriggerKind.BLUETOOTH -> {
@@ -1162,4 +1192,25 @@ private fun GestureCard(label: String, icon: String, selected: Boolean, modifier
         }
         Text(label, style = Type.body.copy(fontWeight = FontWeight.Medium))
     }
+}
+
+/** Day chips plus start and end rows for a mode's [Mode.days], [Mode.startMin] and [Mode.endMin]. */
+@Composable
+private fun ScheduleRows(m: Mode, update: ((Mode) -> Mode) -> Unit, pickTime: (Int) -> Unit) {
+    val names = listOf("M", "T", "W", "T", "F", "S", "S")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        names.forEachIndexed { i, n ->
+            val on = m.days and (1 shl i) != 0
+            Box(
+                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp))
+                    .background(if (on) LocalAccent.current else Ink.Surface)
+                    .border(1.dp, if (on) Color.Transparent else Ink.Line2, RoundedCornerShape(14.dp))
+                    .tap { update { it.copy(days = it.days xor (1 shl i)) } },
+                contentAlignment = Alignment.Center,
+            ) { Text(n, style = Type.small.copy(color = if (on) Ink.Black else Ink.Text2, fontWeight = FontWeight.Medium)) }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    SettingRow("Starts", ModeResolver.clock(m.startMin), Glyph.clock, onClick = { pickTime(1) })
+    SettingRow("Ends", ModeResolver.clock(m.endMin), Glyph.clock, onClick = { pickTime(2) })
 }

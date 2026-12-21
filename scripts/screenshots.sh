@@ -772,6 +772,26 @@ adb shell input swipe $((W * 80 / 100)) $((H * 52 / 100)) $((W * 20 / 100)) $((H
 shoot 28b-gesture-dnd-off 3
 adb shell settings get global zen_mode > "$OUT/zen-after-second-swipe.txt" 2>&1 || true
 demo --es screen home --es gesture SWIPE_LEFT=NONE
+# The gesture runs Do Not Disturb through the launcher's own Quiet mode, so it turns off again.
+python3 - "$OUT/zen-after-first-swipe.txt" "$OUT/zen-after-second-swipe.txt" <<'PY'
+import sys
+first, second = (open(f).read().strip() for f in sys.argv[1:])
+assert first not in ("0", ""), f"Do Not Disturb didn't turn on: zen_mode {first!r}"
+assert second == "0", f"Do Not Disturb didn't turn off: zen_mode {second!r}"
+PY
+if [ "$?" -ne 0 ]; then exit 1; fi
+adb shell cmd notification get_zen_rules > "$OUT/zen-rules.txt" 2>&1 || true
+
+# Quiet hours on the Do Not Disturb mode.
+demo --es screen quiet
+shoot 28c-quiet-hours 2
+adb shell input swipe $((W / 2)) $((H * 78 / 100)) $((W / 2)) $((H * 38 / 100)) 400
+shoot 28d-quiet-hours-more 2
+adb shell cmd notification get_zen_rules > "$OUT/zen-rules-quiet-hours.txt" 2>&1 || true
+# Off again (it may have started, depending on the emulator's clock), so later steps start clean.
+demo --es screen quiet --ez off true
+sleep 2
+adb shell cmd notification set_dnd off || true
 
 # Do Not Disturb: the home screen should morph to the minimal look, and back when it's off.
 adb shell cmd notification allow_listener "$PKG/$PKG.system.NotificationWatcher" || true
