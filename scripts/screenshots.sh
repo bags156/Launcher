@@ -123,7 +123,12 @@ PY
 
 # Exercise the rasterizer independently of the emulator's default icon mask.
 adb shell am start -W -n "$PKG/.IconRenderingCheckActivity" > /dev/null
-adb exec-out run-as "$PKG" cat files/icon-shape-checks.json > "$OUT/icon-shape-checks.txt"
+# The check writes its result just after it starts; wait for it rather than racing it.
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+  adb exec-out run-as "$PKG" cat files/icon-shape-checks.json > "$OUT/icon-shape-checks.txt" 2>/dev/null
+  python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$OUT/icon-shape-checks.txt" 2>/dev/null && break
+  sleep 1
+done
 python3 - "$OUT/icon-shape-checks.txt" <<'PY'
 import json, sys
 result = json.load(open(sys.argv[1]))
@@ -722,7 +727,7 @@ has_desc "Car, Locked" || { shoot signals-five-failed 0; echo "Expected five val
 if grep -q 'content-desc="Mug, ' ui.xml; then echo "Expected no mug in the five values"; exit 1; fi
 has_desc "Weather, 43°" || { echo "Expected the weather in the strip"; exit 1; }
 shoot 27k-your-apps-five 0
-# With the mug on as well: seven values, still one line.
+# With the mug on as well: the weather makes room for it, six values in one line.
 demo --es signals seven
 sleep 2
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
@@ -735,10 +740,11 @@ for n in ET.parse("ui.xml").iter("node"):
     for name in ("Readiness", "Sleep", "Activity", "Steps", "Car", "Weather", "Mug"):
         if d.startswith(name + ", "):
             tops[name] = int(re.findall(r"\d+", n.get("bounds"))[1])
-assert len(tops) == 7, f"expected seven values, saw {sorted(tops)}"
+assert "Weather" not in tops, f"expected the weather to make room for the mug, saw {sorted(tops)}"
+assert len(tops) == 6, f"expected six values, saw {sorted(tops)}"
 assert max(tops.values()) - min(tops.values()) < 20, f"expected one line, tops {tops}"
 PY
-shoot 27l-your-apps-seven 0
+shoot 27l-your-apps-mug 0
 demo --es signals off
 
 # Swipe right set to open apps, alongside the usual swipe up.

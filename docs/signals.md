@@ -41,3 +41,9 @@ Each app exposes a read-only content provider.
   so the check can see the launcher.
 - **Launcher side:** add the app to `Signals.SOURCES` (data/Signals.kt) and its authority to the
   `<queries>` in the manifest.
+
+## Making room
+
+While the mug is connected, the launcher hides Hyundai Lock's weather and shows the mug in its
+place, so the strip keeps six values. The weather returns when the mug disconnects
+(`Signals.YIELDS`).
