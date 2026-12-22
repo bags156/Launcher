@@ -245,7 +245,9 @@ private fun AppMenuSheet(app: AppEntry, sheet: Sheet.AppMenu, data: LauncherData
             ui.sheet = null
         })
         add(Triple(if (inDock) Glyph.minus else Glyph.plus, if (inDock) "Unpin from home" else "Pin to home") {
-            if (!inDock && owner.dock.size >= limit) {
+            // Only apps still installed take a place; a pin left by an uninstalled app doesn't block a new one.
+            val installed = actions.apps.apps.value.mapTo(HashSet()) { it.key }
+            if (!inDock && owner.dock.count { it in installed } >= limit) {
                 ui.toast("Your pinned rows are full. Unpin an app or add a row in Settings.")
             } else {
                 actions.store.updateMode(owner.id) { m -> m.copy(dock = if (inDock) m.dock - app.key else (m.dock + app.key).distinct()) }

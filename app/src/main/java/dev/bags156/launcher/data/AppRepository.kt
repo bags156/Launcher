@@ -106,9 +106,20 @@ class AppRepository(context: Context, private val scope: CoroutineScope) {
         scheduleRefresh()
     }
 
+    private val settling = HashMap<String, Job>()
+
     private fun changed(pkg: String) {
         forgetIcons(pkg)
         scheduleRefresh()
+        // An app mid-update can briefly list no launcher screens, and an icon read then comes back empty
+        // (a blank circle). Look again once it has settled, so a tile never keeps that empty icon.
+        settling.remove(pkg)?.cancel()
+        settling[pkg] = scope.launch(Dispatchers.Main) {
+            delay(2500)
+            settling.remove(pkg)
+            forgetIcons(pkg)
+            scheduleRefresh()
+        }
     }
 
     fun scheduleRefresh(shortcutsOnly: Boolean = false) {

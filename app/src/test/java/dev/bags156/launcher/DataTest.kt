@@ -25,6 +25,7 @@ import dev.bags156.launcher.data.ModePlace
 import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.data.TriggerKind
 import dev.bags156.launcher.data.defaultModes
+import dev.bags156.launcher.data.followMovedApps
 import dev.bags156.launcher.data.launcherDataFromJson
 import dev.bags156.launcher.data.toJson
 import org.json.JSONObject
@@ -500,5 +501,35 @@ class DataTest {
         assertEquals("study", ModeResolver.resolve(data.copy(manualMode = "study"), weekdayMorning, setOf("AA:BB:CC:DD:EE:FF")).id)
         assertEquals("everyday", ModeResolver.resolve(data, LocalDateTime.of(2026, 12, 14, 20, 0), emptySet()).id)
         assertEquals("Weekdays, 9 AM to 5 PM", ModeResolver.describe(modes.first { it.id == "work" }))
+    }
+
+    @Test fun appThatMovesItsLauncherScreenKeepsItsPlace() {
+        val old = "com.example.chat/com.example.chat.Main#0"
+        val now = "com.example.chat/com.example.chat.IconBlue#0"
+        val gone = "com.example.gone/com.example.gone.Main#0"
+        val work = "com.example.chat/com.example.chat.Main#10"
+        val data = LauncherData(
+            modes = listOf(Mode(id = "everyday", name = "Everyday", dock = listOf("a/a.A#0", old, gone, now),
+                blocks = listOf(Block("b1", BlockType.APPS, apps = listOf(old))))),
+            drawerFavorites = listOf(old), hidden = setOf(old), renames = mapOf(old to "Chats"),
+            usage = mapOf(old to 5, now to 2), lastUsed = mapOf(old to 10L, now to 7L),
+            settings = Settings(gestures = mapOf(Gesture.SWIPE_LEFT to GestureAction(ActionKind.APP, old))),
+        )
+        val installed = setOf("a/a.A#0", now, "com.example.chat/com.example.chat.Other#10", "com.example.chat/com.example.chat.Two#10")
+        val moved = data.followMovedApps(installed)
+        // Takes the old pin's place once, with no duplicate; an uninstalled app's pin stays for when it's back.
+        assertEquals(listOf("a/a.A#0", now, gone), moved.modes[0].dock)
+        assertEquals(listOf(now), moved.modes[0].blocks[0].apps)
+        assertEquals(listOf(now), moved.drawerFavorites)
+        assertEquals(setOf(now), moved.hidden)
+        assertEquals(mapOf(now to "Chats"), moved.renames)
+        assertEquals(mapOf(now to 7), moved.usage)
+        assertEquals(mapOf(now to 10L), moved.lastUsed)
+        assertEquals(now, moved.settings.gestures[Gesture.SWIPE_LEFT]?.app)
+        // Nothing to move: the same object back, so nothing is saved.
+        assertTrue(moved.followMovedApps(installed) === moved)
+        // An app with several launcher screens in that profile is left alone.
+        val inWork = data.copy(modes = listOf(Mode(id = "everyday", name = "Everyday", dock = listOf(work))))
+        assertEquals(listOf(work), inWork.followMovedApps(installed).modes[0].dock)
     }
 }
