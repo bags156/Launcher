@@ -15,6 +15,7 @@ import dev.bags156.launcher.data.Store
 import dev.bags156.launcher.data.FrequentRow
 import dev.bags156.launcher.data.ModeResolver
 import dev.bags156.launcher.data.QuietSchedule
+import dev.bags156.launcher.data.followMovedApps
 import dev.bags156.launcher.system.Bluetooth
 import dev.bags156.launcher.system.CalendarModes
 import dev.bags156.launcher.system.SignalsWatcher
@@ -77,6 +78,15 @@ class LauncherApp : Application() {
             override fun onReceive(context: Context, intent: Intent) = QuietHours.sync(context, store.data)
         }, IntentFilter(Intent.ACTION_TIME_CHANGED).apply { addAction(Intent.ACTION_TIMEZONE_CHANGED) },
             ContextCompat.RECEIVER_NOT_EXPORTED)
+        // An app that changes which screen it opens from the launcher (switching its icon, say) keeps its
+        // pins, favorites and history instead of vanishing from them (MovedApps).
+        scope.launch {
+            apps.apps.collect { list ->
+                if (list.isEmpty()) return@collect
+                val installed = list.mapTo(HashSet()) { it.key }
+                if (store.data.followMovedApps(installed) !== store.data) store.update { it.followMovedApps(installed) }
+            }
+        }
         // "Leave quiet for now" lasts until Do Not Disturb ends; the next time it comes on, so does the quiet look.
         scope.launch {
             Dnd.since.collect { if (it == 0L && store.data.quietDismissed) store.update { d -> d.copy(quietDismissed = false) } }
