@@ -711,7 +711,6 @@ private fun SignalCell(
             ?: env.apps.values.firstOrNull { it.pkg == signal.pkg }
     }
     val attention = signal.state == dev.bags156.launcher.data.SignalState.ATTENTION
-    val idle = signal.state == dev.bags156.launcher.data.SignalState.IDLE
     val pending = signal.key in env.signalsPending
     val open: () -> Unit = { if (app != null && !env.editing) actions.launch(app) }
     Column(
@@ -729,7 +728,13 @@ private fun SignalCell(
                 style = style.copy(
                     fontSize = valueSize.sp,
                     lineHeight = (valueSize * 1.15f).sp,
-                    color = when { attention -> SignalAlert; idle -> Ink.Muted; else -> Ink.Text },
+                    // Only a stand-in like "—" is softer, and only to the caption's grey: the old
+                    // dim grey (idle values) vanished over bright skies.
+                    color = when {
+                        attention -> SignalAlert
+                        dev.bags156.launcher.data.Signals.isPlaceholder(signal.value) -> Ink.Text2
+                        else -> Ink.Text
+                    },
                 ),
                 maxLines = 1,
                 softWrap = false,

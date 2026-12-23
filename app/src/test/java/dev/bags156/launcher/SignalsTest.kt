@@ -12,6 +12,7 @@ import dev.bags156.launcher.data.toJson
 import dev.bags156.launcher.data.withSignalsBlock
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -86,6 +87,15 @@ class SignalsTest {
         // Something needing you doesn't jump ahead: it turns red where it is.
         val unlocked = Signal(car, "car", "Car", "Unlocked", state = SignalState.ATTENTION)
         assertEquals(listOf("readiness", "steps", "car", "mug"), Signals.ordered(listOf(unlocked, mug, readiness, steps), Signals.SOURCES).map { it.id })
+    }
+
+    @Test fun onlyStandInsAreDrawnSofter() {
+        assertTrue(Signals.isPlaceholder("—"))
+        assertTrue(Signals.isPlaceholder("…"))
+        assertTrue(Signals.isPlaceholder(""))
+        assertFalse(Signals.isPlaceholder("37°C"))
+        assertFalse(Signals.isPlaceholder("Locked"))
+        assertFalse(Signals.isPlaceholder("1,520"))
     }
 
     @Test fun theStripIsOneLineUpToSeven() {
