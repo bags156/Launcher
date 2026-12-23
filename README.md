@@ -1,0 +1,1 @@
+Commit 963555af8d0e94dab4813c3b425a0e7303a249b8 on claude/strip-idle-readable
