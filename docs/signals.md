@@ -23,7 +23,7 @@ Each app exposes a read-only content provider.
 | `title` | text | Short label, like `Car` (24 characters at most) |
 | `value` | text | The value, like `Locked` or `84` (24 at most) |
 | `detail` | text, optional | One short line, like `Auto-lock in 2 min` (40 at most) |
-| `state` | text | `ok`, `attention` (shown first, in warm red), `busy` (spinning ring) or `idle` |
+| `state` | text | `ok`, `attention` (shown first, in warm red), `busy` (spinning ring) or `idle`. A real reading is drawn in white whatever its state; only a stand-in like `—` is softer |
 | `caption` | text, optional | A few words for under the value where room is tight, like `4h ago` (14 at most); the title is used when absent |
 | `progress` | real, optional | 0 to 1, how full (kept for later; tiles don't draw it yet) |
 | `action` | text, optional | A button label, like `Lock` |

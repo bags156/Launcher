@@ -83,6 +83,13 @@ object Signals {
      * How many of [n] values go in each line of the strip: one line up to seven (cells size to
      * their text, so seven still fit), then two, the first one fuller.
      */
+    /**
+     * True for a stand-in like "—" or "…" that holds a value's place until there is one: nothing to
+     * read, so the strip draws it softer. A real reading ("37°C", "Locked", "84") is always drawn
+     * at full strength, whatever its state, so it stays readable over a bright photo.
+     */
+    fun isPlaceholder(value: String): Boolean = value.none { it.isLetterOrDigit() }
+
     fun stripLines(n: Int): List<Int> = when {
         n <= 0 -> emptyList()
         n <= 7 -> listOf(n)
