@@ -474,17 +474,19 @@ private fun MediaBlock(env: HomeEnv, ui: UiState) {
         return
     }
     // As frosted as the Your apps strip, so the artist stays readable over a bright sky.
-    Card(glass = env.glass, padding = 12.dp, weight = 1.5f, modifier = Modifier.fillMaxWidth()) {
+    // A tap anywhere but the buttons opens the player.
+    Card(glass = env.glass, padding = 12.dp, weight = 1.5f,
+        modifier = Modifier.fillMaxWidth().tap(label = "Open player") { Media.openApp(context) }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(Ink.Raised).tap { Media.openApp(context) },
+                Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(Ink.Raised),
                 contentAlignment = Alignment.Center,
             ) {
                 val art = remember(media.art) { media.art?.asImageBitmap() }
                 if (art != null) Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 else LineIcon(Glyph.music, size = 22.dp, color = Ink.Muted)
             }
-            Column(Modifier.weight(1f).tap { Media.openApp(context) }) {
+            Column(Modifier.weight(1f)) {
                 Text(media.title, style = Type.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (media.artist.isNotBlank()) Text(media.artist, style = Type.small.copy(color = Ink.Text2), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
