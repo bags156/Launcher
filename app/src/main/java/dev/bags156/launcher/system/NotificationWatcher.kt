@@ -150,14 +150,35 @@ object Media {
 
     fun next() = controller?.transportControls?.skipToNext()
     fun previous() = controller?.transportControls?.skipToPrevious()
+    /**
+     * Opens the player's own screen (its session link), else the app itself. Since Android 14 a link
+     * another app made only opens a screen when the sender says it may: without that, send() still
+     * "works" but Android drops the start, so a tap did nothing and the fallback never ran.
+     */
     fun openApp(context: Context) {
         val c = controller ?: return
-        val sent = c.sessionActivity?.let { runCatching { it.send() }.isSuccess } ?: false
+        val sent = c.sessionActivity?.let { link ->
+            runCatching { link.send(context, 0, null, null, null, null, visibleSender()) }.isSuccess
+        } ?: false
         if (!sent) {
             context.packageManager.getLaunchIntentForPackage(c.packageName)?.let {
                 it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(it) }
             }
         }
+    }
+
+    /** Lets a link fired from the home screen open its app while the launcher is on screen (Android 14+). */
+    private fun visibleSender(): android.os.Bundle? {
+        if (android.os.Build.VERSION.SDK_INT < 34) return null
+        val mode = if (android.os.Build.VERSION.SDK_INT >= 36) {
+            android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
+        } else {
+            @Suppress("DEPRECATION")
+            android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+        }
+        val options = android.app.ActivityOptions.makeBasic()
+        options.setPendingIntentBackgroundActivityStartMode(mode)
+        return options.toBundle()
     }
 }
