@@ -1,0 +1,21 @@
+12-29 20:11:57.189 10727 10727 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 20:11:57.192 10727 10727 I AndroidRuntime: Using default boot image
+12-29 20:11:57.192 10727 10727 I AndroidRuntime: Leaving lock profiling enabled
+12-29 20:11:57.269 10727 10727 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-29 20:11:58.322 10727 10727 D AndroidRuntime: Shutting down VM
+12-29 20:12:03.986   520   538 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x10000100 cmp=dev.bags156.launcher/.MainActivity (has extras)} with LAUNCH_SINGLE_TASK from uid 0 (BAL_ALLOW_ALLOWLISTED_UID) result code=3
+12-29 20:12:09.603 10785 10785 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 20:12:09.606 10785 10785 I AndroidRuntime: Using default boot image
+12-29 20:12:09.606 10785 10785 I AndroidRuntime: Leaving lock profiling enabled
+12-29 20:12:09.682 10785 10785 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-29 20:12:10.789 10785 10785 D AndroidRuntime: Shutting down VM
+12-29 20:12:11.730 10803 10803 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 20:12:11.735 10803 10803 I AndroidRuntime: Using default boot image
+12-29 20:12:11.735 10803 10803 I AndroidRuntime: Leaving lock profiling enabled
+12-29 20:12:11.854 10803 10803 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-29 20:12:12.976 10803 10803 D AndroidRuntime: Shutting down VM
+12-29 20:12:14.923 10826 10826 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 20:12:14.926 10826 10826 I AndroidRuntime: Using default boot image
+12-29 20:12:14.926 10826 10826 I AndroidRuntime: Leaving lock profiling enabled
+12-29 20:12:15.003 10826 10826 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-29 20:12:16.059 10826 10826 D AndroidRuntime: Shutting down VM

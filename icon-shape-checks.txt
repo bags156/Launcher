@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "checks": [
+    "circle and rounded square have distinct masks",
+    "adaptive layers keep their viewport and drawable bounds",
+    "mask edges are antialiased",
+    "legacy icons keep their artwork",
+    "themed fallback uses the requested mask",
+    "monochrome layers are shaped and tinted"
+  ]
+}

@@ -1,0 +1,2 @@
+--------- beginning of main
+12-29 20:07:48.298  7802  7802 D LauncherGestures: reorder b4x233dnjih -> before/after b4x232fdgon
